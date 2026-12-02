@@ -24,6 +24,7 @@
   --accent:#3d9bff;--accent-soft:#0f2a4a;--green:#34c759;--red:#ff6b5e;--chip:#2c2c2e;--shadow:none;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text);
   font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 button,input,select{font:inherit;color:inherit}
@@ -145,7 +146,7 @@ const KEY = 'my-finance-v1';
 const $ = s => document.querySelector(s);
 const p2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const fmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
+const fmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always' });
 const money = c => fmt.format((c || 0) / 100);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -253,6 +254,22 @@ function balances() {
   return b;
 }
 const isSavings = id => accById(id)?.group === 'savings';
+/* Счета, деньги на которых считаются свободными для трат */
+const isSpendable = a => a && !a.archived && a.group !== 'savings' && !a.excludeSpend;
+function endOfMonth() { const t = today(); const [y, m] = t.split('-').map(Number); return dateFor(y, m, 31); }
+/* «Можно тратить» = деньги на картах и в наличных минус автоплатежи, которые ещё будут в этом месяце */
+function spendInfo() {
+  const b = balances(), td = today(), eom = endOfMonth();
+  const accs = S.accounts.filter(isSpendable);
+  const have = accs.reduce((s, a) => s + (b[a.id] || 0), 0);
+  const upcoming = S.recurring.filter(r => r.active && r.next > td && r.next <= eom && isSpendable(accById(r.account)) &&
+    (r.type === 'expense' || (r.type === 'transfer' && !isSpendable(accById(r.to)))))
+    .sort((a, b) => a.next.localeCompare(b.next));
+  const planned = upcoming.reduce((s, r) => s + r.amount, 0);
+  const free = have - planned;
+  const daysLeft = +eom.slice(8) - +td.slice(8) + 1;
+  return { b, accs, have, upcoming, planned, free, daysLeft, perDay: Math.floor(free / daysLeft) };
+}
 function periodStats(prefix) {
   let inc = 0, exp = 0, saved = 0;
   for (const t of S.tx) {
@@ -351,8 +368,13 @@ function vHome() {
       Это защитит записи, если с телефоном что-то случится.<br><br><button class="btn" data-act="export">Сохранить копию</button></div>`;
   }
 
-  h += `<div class="card"><div class="sub">Всего денег</div><div class="big">${money(total)}</div>
-    <div class="sub">из них в накоплениях: ${money(savings)}</div></div>`;
+  const sp = spendInfo();
+  const daysWord = n => n % 10 === 1 && n % 100 !== 11 ? 'день' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'дня' : 'дней';
+  h += `<button class="card" data-act="spend"><div class="row"><span class="sub grow">Можно тратить</span><span class="sub">подробнее ›</span></div>
+    <div class="big ${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</div>
+    <div class="sub">${sp.free > 0 ? `≈ ${money(sp.perDay)} в день · ` : ''}до конца месяца ${sp.daysLeft} ${daysWord(sp.daysLeft)}</div>
+    <div class="sub row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:10px">
+      <span>В накоплениях: <b>${money(savings)}</b></span><span>Всего: <b>${money(total)}</b></span></div></button>`;
   h += `<div class="h2">${MONTHS[+thisMonth().slice(5) - 1]}</div>
     <div class="stats">
       <div class="stat"><span class="sub">Доходы</span><b class="pos">${money(st.inc)}</b></div>
@@ -488,7 +510,8 @@ function vRecurring() {
   }).join('') + `</div>`;
   else h += `<div class="empty">Пока нет автоплатежей</div>`;
   return h + `<button class="ghost wide" data-act="rec">+ Добавить автоплатёж</button>
-    <p class="note">Если банк каждый месяц сам переводит деньги, например с карты Millennium на «Подушку», добавьте такой перевод сюда. Программа будет записывать его сама в нужный день.</p>`;
+    <p class="note">Если банк каждый месяц сам переводит деньги, например с карты Millennium на «Подушку», добавьте такой перевод сюда. Программа будет записывать его сама в нужный день.
+    Сюда же стоит добавить регулярные траты — общежитие, интернет, телефоны: тогда они заранее вычитаются из «Можно тратить».</p>`;
 }
 function vBackup() {
   return `<div class="card"><b>Сохранить копию</b><p class="sub">Создаёт файл со всеми вашими записями. На iPhone выберите «Сохранить в Файлы» → iCloud Drive.</p>
@@ -580,6 +603,26 @@ function openTx(id, isRec) {
   draw();
 }
 
+function openSpend() {
+  const sp = spendInfo();
+  const row = (icon, name, sub, amt, cls = '') => `<div class="item">${icon ? `<span class="ico">${icon}</span>` : ''}
+    <span class="grow"><div class="t">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</span><span class="amt ${cls}">${amt}</span></div>`;
+  const sh = modal(`<div class="sheet-head"><span></span><b>Можно тратить</b><button class="link strong" data-x>Закрыть</button></div>
+    <div class="h2">Деньги на картах и наличными</div>
+    <div class="list">${sp.accs.map(a => row(esc(a.icon), esc(a.name), '', money(sp.b[a.id]))).join('') || row('', 'Нет счетов', '', '')}
+      ${row('', '<b>Итого</b>', '', `<b>${money(sp.have)}</b>`)}</div>
+    <div class="h2">Ещё будет списано в этом месяце</div>
+    <div class="list">${sp.upcoming.map(r => row('🔁',
+      r.type === 'transfer' ? `${esc(accName(r.to))}` : esc(catById(r.category)?.name || ''),
+      `${shortDate(r.next)} · ${esc(accName(r.account))}`, '−' + money(r.amount))).join('') || row('', 'Ничего не запланировано', '', '')}
+      ${sp.upcoming.length ? row('', '<b>Итого</b>', '', `<b>−${money(sp.planned)}</b>`) : ''}</div>
+    <div class="card row"><b class="grow">Можно тратить</b><b class="${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</b></div>
+    <p class="note">Накопительные счета сюда не входят. Чтобы заранее учитывать регулярные траты — общежитие, интернет, телефоны, — добавьте их в автоплатежи.
+      Если какой-то счёт не нужно считать свободными деньгами, откройте его и включите «Не учитывать в "Можно тратить"».</p>
+    <button class="ghost wide" data-goto-rec>Автоплатежи</button>`);
+  sh.querySelector('[data-goto-rec]').onclick = () => { closeModal(); ui.tab = 'more'; ui.sub = 'recurring'; render(); scrollTo(0, 0); };
+}
+
 function openAccount(id) {
   const ex = id ? accById(id) : null;
   const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false };
@@ -590,15 +633,17 @@ function openAccount(id) {
     <label class="field"><span>Тип</span><select id="a-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${a.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="field"><span>Начальный остаток</span><input id="a-start" inputmode="decimal" value="${amtInput(a.start)}" placeholder="0,00"></label>
     <p class="note">Начальный остаток — сколько денег было на счёте до первой записанной операции.</p>
+    <label class="field" id="a-ex-row" ${a.group === 'savings' ? 'hidden' : ''}><span>Не учитывать в «Можно тратить»</span><input type="checkbox" id="a-ex" ${a.excludeSpend ? 'checked' : ''}></label>
     ${ex ? `<label class="field"><span>Скрыть счёт</span><input type="checkbox" id="a-arch" ${a.archived ? 'checked' : ''}></label>
       <button class="danger wide" data-del>Удалить счёт</button>` : ''}`);
+  sh.querySelector('#a-group').onchange = e => { sh.querySelector('#a-ex-row').hidden = e.target.value === 'savings'; };
   sh.querySelector('[data-save]').onclick = () => {
     const name = sh.querySelector('#a-name').value.trim();
     if (!name) return toast('Введите название');
     const start = parseAmt(sh.querySelector('#a-start').value);
     if (isNaN(start)) return toast('Проверьте сумму остатка');
     Object.assign(a, { name, icon: sh.querySelector('#a-icon').value.trim() || '💳', group: sh.querySelector('#a-group').value, start,
-      archived: !!sh.querySelector('#a-arch')?.checked });
+      archived: !!sh.querySelector('#a-arch')?.checked, excludeSpend: !!sh.querySelector('#a-ex').checked });
     if (ex) Object.assign(ex, a); else S.accounts.push({ ...a, id: uid() });
     save(); closeModal(); render(); toast('Сохранено');
   };
@@ -720,6 +765,7 @@ const ACT = {
   sub: el => { ui.sub = el.dataset.v; render(); scrollTo(0, 0); },
   back: () => { ui.sub = null; render(); },
   goto: el => { ui.tab = el.dataset.tab; ui.sub = el.dataset.sub || null; render(); scrollTo(0, 0); },
+  spend: openSpend,
   acc: el => openAccount(el.dataset.id),
   cat: el => openCategory(el.dataset.id, el.dataset.kind),
   goal: el => openGoal(el.dataset.id),
