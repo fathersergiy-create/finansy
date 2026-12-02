@@ -98,6 +98,70 @@ function parseAmt(s) {
 const amtInput = c => c ? (c / 100).toFixed(2).replace('.', L.dec) : '';
 const zero = () => '0' + L.dec + '00';
 
+/* ---------- фото квитанций ----------
+   Фото хранятся отдельно от записей (в IndexedDB — там больше места),
+   а в памяти держится копия, чтобы показывать их без задержки. */
+const PHOTOS = {};
+let photoDB = null;
+function openPhotoDB() {
+  return photoDB || (photoDB = new Promise((res, rej) => {
+    const r = indexedDB.open('finansy-photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('p');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+}
+async function photoTx(mode, fn) {
+  const db = await openPhotoDB();
+  return new Promise((res, rej) => {
+    const tr = db.transaction('p', mode), out = fn(tr.objectStore('p'));
+    tr.oncomplete = () => res(out && out.result);
+    tr.onerror = () => rej(tr.error);
+  });
+}
+async function loadPhotos() {
+  try {
+    const db = await openPhotoDB();
+    await new Promise((res, rej) => {
+      const st = db.transaction('p').objectStore('p'), r = st.openCursor();
+      r.onsuccess = () => { const c = r.result; if (c) { PHOTOS[c.key] = c.value; c.continue(); } else res(); };
+      r.onerror = () => rej(r.error);
+    });
+    cleanPhotos();
+  } catch (e) { }
+}
+async function putPhoto(id, data) { await photoTx('readwrite', s => s.put(data, id)); PHOTOS[id] = data; }
+function delPhoto(id) { if (!id) return; delete PHOTOS[id]; photoTx('readwrite', s => s.delete(id)).catch(() => {}); }
+const usedPhotoIds = () => new Set([...S.bills, ...S.tx].map(x => x.photo).filter(Boolean));
+/* Удалить фото, на которые больше ничто не ссылается */
+function cleanPhotos() { const used = usedPhotoIds(); Object.keys(PHOTOS).forEach(id => { if (!used.has(id)) delPhoto(id); }); }
+/* Уменьшить снимок: длинная сторона до 1600 точек — текст читается, а места занимает мало */
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')); };
+    img.src = url;
+  });
+}
+/* Фото на весь экран: нажатие — увеличить/уменьшить, ✕ — закрыть */
+function viewPhoto(src) {
+  const v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = `<img src="${src}" alt="${t('receipt')}"><button class="close" aria-label="${t('close')}">✕</button>`;
+  v.querySelector('img').onclick = () => v.classList.toggle('zoom');
+  v.querySelector('.close').onclick = () => v.remove();
+  document.body.appendChild(v);
+}
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); toast(t('copied')); } catch (e) { toast(t('copyFail')); }
+}
+
 /* ---------- данные по умолчанию ---------- */
 function defaults(lang) {
   const d = (I18N[lang] || I18N.ru).def;
@@ -118,6 +182,7 @@ function defaults(lang) {
     goals: [{ id: 'g_cushion', name: d.cushion, icon: '🛟', target: 0, accounts: ['cushion'] }],
     tx: [],
     recurring: [],
+    bills: [],
     lastBackup: null,
     lastAccount: 'card',
   };
@@ -133,7 +198,7 @@ function load() {
 }
 /* Дополнить данные из старых версий программы */
 function fixData() {
-  for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
+  for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring', 'bills']) if (!Array.isArray(S[k])) S[k] = [];
   if (!S.lang || !I18N[S.lang]) S.lang = 'ru';   // данные из версии до переводов были на русском
   if (!S.currency) S.currency = 'PLN';
   if (!S.rates) S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 };
@@ -183,10 +248,15 @@ function spendInfo() {
     (r.type === 'expense' || (r.type === 'transfer' && !isSpendable(accById(r.to)))))
     .sort((a, c) => a.next.localeCompare(c.next));
   const planned = upcoming.reduce((s, r) => s + txMain(r), 0);
-  const free = have - planned;
+  // неоплаченные счета со сроком в этом месяце (или без срока)
+  const bills = sortBills(S.bills).filter(x => x.amount > 0 && (!x.due || x.due <= eom) && isSpendable(accById(x.account)));
+  const billsSum = bills.reduce((s, x) => s + txMain(x), 0);
+  const free = have - planned - billsSum;
   const daysLeft = +eom.slice(8) - +td.slice(8) + 1;
-  return { b, accs, have, upcoming, planned, free, daysLeft, perDay: Math.floor(free / daysLeft) };
+  return { b, accs, have, upcoming, planned, bills, billsSum, free, daysLeft, perDay: Math.floor(free / daysLeft) };
 }
+/* Счета к оплате: сначала самые срочные, без срока — в конце */
+const sortBills = list => list.slice().sort((a, c) => (a.due || '9999').localeCompare(c.due || '9999') || (a.created || 0) - (c.created || 0));
 function periodStats(prefix) {
   let inc = 0, exp = 0, saved = 0;
   for (const x of S.tx) {
@@ -224,7 +294,7 @@ function applyRecurring() {
 /* ---------- интерфейс ---------- */
 const ui = { tab: 'home', sub: null, month: thisMonth(), rep: 'month', repMonth: thisMonth(), repYear: +today().slice(0, 4), filter: null };
 const SUBTITLE_KEYS = { accounts: 'mAccounts', categories: 'mCategories', goals: 'mGoals', recurring: 'mRecurring',
-  backup: 'mBackup', help: 'mHelp', currency: 'mCurrency', lang: 'mLang' };
+  backup: 'mBackup', help: 'mHelp', currency: 'mCurrency', lang: 'mLang', bills: 'bills' };
 
 function render() {
   const titles = { home: t('appTitle'), ops: t('tabOps'), reports: t('tabReports'), more: t('tabMore') };
@@ -257,10 +327,19 @@ function txRow(x, showDate) {
     icon = c?.icon || '❔'; title = esc(c?.name || t('noCategory')); sub = esc(accName(x.account));
     amt = (x.type === 'income' ? '+' : '−') + money(x.amount, curOf(x.account)); cls = x.type === 'income' ? 'pos' : '';
   }
+  if (x.photo) title += ' 📷';
   const d = showDate ? shortDate(x.date) + ' · ' : '';
   return `<button class="item" data-act="tx" data-id="${x.id}"><span class="ico">${icon}</span>
     <span class="grow"><div class="t">${title}</div><div class="sub t">${d}${sub}${note}</div></span>
     <span class="amt ${cls}">${amt}</span></button>`;
+}
+
+function billRow(x) {
+  const td = today(), late = x.due && x.due <= td;
+  const when = !x.due ? t('noDue') : x.due === td ? t('dueToday') : x.due < td ? t('overdue', shortDate(x.due)) : t('dueBy', shortDate(x.due));
+  return `<button class="item" data-act="bill" data-id="${x.id}"><span class="ico">${x.photo ? '📷' : '🧾'}</span>
+    <span class="grow"><div class="t">${esc(x.name)}</div><div class="sub t" ${late ? 'style="color:var(--red)"' : ''}>${when}${x.note ? ' · ' + esc(x.note) : ''}</div></span>
+    <span class="amt">${x.amount ? money(x.amount, curOf(x.account)) : '—'}</span></button>`;
 }
 
 function goalCard(g, b) {
@@ -312,6 +391,7 @@ function vHome() {
     <div class="sub">${sp.free > 0 ? t('perDay', money(sp.perDay)) : ''}${t('daysLeft', sp.daysLeft)}</div>
     <div class="sub row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:10px">
       <span>${t('inSavings')} <b>${money(savings)}</b></span><span>${t('total')} <b>${money(total)}</b></span></div></button>`;
+  if (S.bills.length) h += `<div class="h2">${t('bills')}</div><div class="list">${sortBills(S.bills).map(billRow).join('')}</div>`;
   h += `<div class="h2">${monthName(+thisMonth().slice(5))}</div>
     <div class="stats">
       <div class="stat"><span class="sub">${t('incomes')}</span><b class="pos">${money(st.inc)}</b></div>
@@ -402,10 +482,13 @@ function vReports() {
 function vMore() {
   if (ui.sub) return `<button class="link" data-act="back" style="margin-bottom:12px">${t('backLink')}</button>` + ({
     accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup,
-    help: vHelp, currency: vCurrency, lang: vLang }[ui.sub])();
+    help: vHelp, currency: vCurrency, lang: vLang, bills: vBills }[ui.sub])();
   const it = (sub, icon, name, hint) => `<button class="item" data-act="sub" data-v="${sub}"><span class="ico">${icon}</span>
     <span class="grow"><div>${name}</div><div class="sub">${hint}</div></span><span class="sub">›</span></button>`;
   return `<div class="list">
+    ${it('bills', '🧾', t('bills'), S.bills.length ? t('billsCount', S.bills.length) : t('mBillsHint'))}
+  </div>
+  <div class="list">
     ${it('accounts', '💳', t('mAccounts'), t('mAccountsHint'))}
     ${it('goals', '🎯', t('mGoals'), t('mGoalsHint'))}
     ${it('categories', '🏷️', t('mCategories'), t('mCategoriesHint'))}
@@ -418,6 +501,10 @@ function vMore() {
     ${it('help', '❓', t('mHelp'), t('mHelpHint'))}
   </div>
   <p class="note">${t('privacy')}</p>`;
+}
+function vBills() {
+  return (S.bills.length ? `<div class="list">${sortBills(S.bills).map(billRow).join('')}</div>` : `<div class="empty">${t('noBills')}</div>`) +
+    `<button class="ghost wide" data-act="bill">${t('addBill')}</button><p class="note">${t('billsNote')}</p>`;
 }
 function vLang() {
   return `<div class="list">${Object.entries(LANGS).map(([code, name]) => `<button class="item" data-act="lang" data-v="${code}">
@@ -550,14 +637,16 @@ function curSelect(id, sel) {
   return `<select id="${id}">${list.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${c} (${curSymbol(c)})</option>`).join('')}</select>`;
 }
 
-/* Операция или автоплатёж (isRec = true) */
-function openTx(id, isRec) {
+/* Операция или автоплатёж (isRec = true). opt.preset — готовые поля, opt.onSaved — что сделать после записи */
+function openTx(id, isRec, opt = {}) {
   const store = isRec ? S.recurring : S.tx;
   const ex = id ? store.find(x => x.id === id) : null;
   const def = activeAccounts()[0]?.id;
   const o = ex ? { ...ex } : { type: 'expense', amount: 0, date: today(), account: accById(S.lastAccount) ? S.lastAccount : def,
-    to: null, category: null, note: '', day: new Date().getDate(), active: true };
+    to: null, category: null, note: '', day: new Date().getDate(), active: true, ...opt.preset };
   if (isRec && !o.next) o.next = firstDate(o.day);
+  const oldPhoto = ex?.photo || null;
+  let nx = null;
 
   const grab = sh => {
     o.amount = parseAmt(sh.querySelector('#f-amount').value);
@@ -576,7 +665,7 @@ function openTx(id, isRec) {
     // примерная сумма «получено» по текущему курсу
     const r1 = rate(c1), r2 = rate(c2);
     const est = fx && o.amount > 0 && r1 && r2 ? Math.round(o.amount * r1 / r2) : 0;
-    const sh = modal(`${head(ex ? (isRec ? t('recEdit') : t('edit')) : (isRec ? t('recNew') : t('txNew')))}
+    const sh = modal(`${head(ex ? (isRec ? t('recEdit') : t('edit')) : opt.preset ? t('payBillT') : (isRec ? t('recNew') : t('txNew')))}
       <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${o.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
       ${fx ? `<div class="label">${t('gave')}</div>` : ''}
       <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="${zero()} ${curSymbol(c1)}" value="${amtInput(o.amount)}">
@@ -592,6 +681,9 @@ function openTx(id, isRec) {
         <label class="field"><span>${t('enabled')}</span><input type="checkbox" id="f-active" ${o.active ? 'checked' : ''}></label>`
       : `<label class="field"><span>${t('date')}</span><input type="date" id="f-date" value="${o.date}"></label>`}
       <label class="field"><span>${t('note')}</span><input id="f-note" value="${esc(o.note)}" placeholder="${t('optional')}"></label>
+      ${o.photo && PHOTOS[o.photo] ? `<div class="photo"><img src="${PHOTOS[o.photo]}" data-view alt="${t('receipt')}">
+        <div class="row"><span class="sub">${t('receipt')}</span><button type="button" class="link" data-rmphoto style="color:var(--red)">${t('rmPhoto')}</button></div></div>` : ''}
+      ${!ex && !isRec && !opt.preset ? `<button class="ghost wide" data-newbill>${t('billLink')}</button>` : ''}
       ${ex ? `<button class="danger wide" data-del>${isRec ? t('delRec') : t('delTx')}</button>` : ''}
       ${isRec && ex ? `<p class="note">${t('recDelNote')}</p>` : ''}`);
 
@@ -621,20 +713,132 @@ function openTx(id, isRec) {
       if (!fx2) o.amountTo = null;
       if (o.type !== 'transfer') o.to = null; else o.category = null;
       if (ex) Object.assign(ex, o);
-      else store.push({ ...o, id: uid(), created: Date.now() });
+      else store.push(nx = { ...o, id: uid(), created: Date.now() });
+      if (ex && oldPhoto && oldPhoto !== ex.photo) delPhoto(oldPhoto);
       if (!isRec) S.lastAccount = o.account;
       save(); closeModal();
       if (isRec) applyRecurring();
       render(); toast(ex ? t('changed') : t('savedMsg'));
+      if (nx && opt.onSaved) opt.onSaved(nx);
     };
     const del = sh.querySelector('[data-del]');
     if (del) del.onclick = () => {
       if (!confirm(isRec ? t('confirmDelRec') : t('confirmDelTx'))) return;
-      store.splice(store.indexOf(ex), 1); save(); closeModal(); render(); toast(t('deleted'));
+      store.splice(store.indexOf(ex), 1); delPhoto(ex.photo); save(); closeModal(); render(); toast(t('deleted'));
     };
-    if (!ex) setTimeout(() => sh.querySelector('#f-amount')?.focus(), 50);
+    const img = sh.querySelector('[data-view]'); if (img) img.onclick = () => viewPhoto(img.src);
+    const rp = sh.querySelector('[data-rmphoto]');
+    if (rp) rp.onclick = () => { if (!confirm(t('confirmRmPhoto'))) return; grab(sh); o.photo = null; draw(); };
+    const nb = sh.querySelector('[data-newbill]'); if (nb) nb.onclick = () => { closeModal(); openBill(); };
+    if (!ex && !opt.preset) setTimeout(() => sh.querySelector('#f-amount')?.focus(), 50);
   };
   draw();
+}
+
+/* Счёт к оплате: фото квитанции, сумма, срок, номер счёта */
+function openBill(id) {
+  const ex = id ? S.bills.find(x => x.id === id) : null;
+  const o = ex ? { ...ex } : { name: '', amount: 0, account: accById(S.lastAccount) ? S.lastAccount : activeAccounts()[0]?.id,
+    category: null, due: '', iban: '', note: '', photo: null };
+  let photo = o.photo ? PHOTOS[o.photo] || null : null;   // само фото (картинка)
+  let photoChanged = false;
+  const cats = S.categories.filter(c => c.kind === 'expense');
+  const sh = modal(`${head(ex ? t('billT') : t('newBillT'))}
+    <div id="b-photo"></div>
+    <input type="file" id="b-file" accept="image/*" hidden>
+    <label class="field"><span>${t('billName')}</span><input id="b-name" value="${esc(o.name)}" placeholder="${t('billPh')}"></label>
+    <input class="amount" id="b-amount" inputmode="decimal" autocomplete="off" placeholder="${zero()} ${curSymbol(curOf(o.account))}" value="${amtInput(o.amount)}">
+    <label class="field"><span>${t('payBy')}</span><input type="date" id="b-due" value="${o.due || ''}"></label>
+    <label class="field"><span>${t('payFrom')}</span>${accSelect('b-acc', o.account)}</label>
+    <div class="label">${t('category')}</div>
+    <div class="chips">${cats.map(c => `<button data-cat="${c.id}" class="chip ${o.category === c.id ? 'on' : ''}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>
+    <div class="field"><span>${t('iban')}</span><input id="b-iban" value="${esc(o.iban)}" autocomplete="off" autocapitalize="characters" placeholder="${t('optional')}">
+      <button type="button" class="link" data-copy style="font-size:15px">${t('copy')}</button></div>
+    <label class="field"><span>${t('note')}</span><input id="b-note" value="${esc(o.note)}" placeholder="${t('optional')}"></label>
+    ${ex ? `<button class="btn wide" data-paid>✓ ${t('paidBtn')}</button><button class="danger wide" data-del>${t('delBill')}</button>` : ''}
+    <p class="note">${t('billFormNote')}</p>`);
+  const file = sh.querySelector('#b-file');
+  const drawPhoto = () => {
+    sh.querySelector('#b-photo').innerHTML = photo
+      ? `<div class="photo"><img src="${photo}" data-view alt="${t('receipt')}"><div class="row">
+          <button type="button" class="link" data-shoot>${t('retake')}</button>
+          <button type="button" class="link" data-rmphoto style="color:var(--red)">${t('rmPhoto')}</button></div></div>`
+      : `<button type="button" class="ghost wide" data-shoot style="margin:0 0 12px">📷 ${t('takePhoto')}</button>`;
+  };
+  drawPhoto();
+  sh.addEventListener('click', e => {
+    const el = e.target;
+    if (el.closest('[data-shoot]')) file.click();
+    else if (el.closest('[data-rmphoto]')) { photo = null; photoChanged = true; drawPhoto(); }
+    else if (el.closest('[data-view]')) viewPhoto(photo);
+    else if (el.closest('[data-copy]')) { const v = sh.querySelector('#b-iban').value.trim(); if (v) copyText(v); }
+    else if (el.closest('[data-cat]')) {
+      const b = el.closest('[data-cat]');
+      o.category = o.category === b.dataset.cat ? null : b.dataset.cat;   // повторное нажатие снимает выбор
+      sh.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x.dataset.cat === o.category));
+    }
+  });
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = '';
+    if (!f) return;
+    try { photo = await shrinkPhoto(f); photoChanged = true; drawPhoto(); }
+    catch (e) { toast(t('photoFail')); }
+  };
+  sh.querySelector('#b-acc').onchange = e => { sh.querySelector('#b-amount').placeholder = `${zero()} ${curSymbol(curOf(e.target.value))}`; };
+  const grab = () => {
+    o.name = sh.querySelector('#b-name').value.trim();
+    o.amount = parseAmt(sh.querySelector('#b-amount').value);
+    o.due = sh.querySelector('#b-due').value || '';
+    o.account = sh.querySelector('#b-acc').value;
+    o.iban = sh.querySelector('#b-iban').value.trim();
+    o.note = sh.querySelector('#b-note').value.trim();
+  };
+  // записать счёт; false — если что-то не так
+  const store = async () => {
+    grab();
+    if (!o.name) { toast(t('enterName')); return false; }
+    if (isNaN(o.amount)) { toast(t('checkSum')); return false; }
+    if (photoChanged) {
+      const old = o.photo;
+      if (photo) {
+        const pid = uid();
+        try { await putPhoto(pid, photo); } catch (e) { alert(t('photoSaveFail')); return false; }
+        o.photo = pid;
+      } else o.photo = null;
+      if (old) delPhoto(old);
+      photoChanged = false;
+    }
+    if (ex) Object.assign(ex, o); else S.bills.push({ ...o, id: uid(), created: Date.now() });
+    save();
+    return true;
+  };
+  sh.querySelector('[data-save]').onclick = async () => {
+    if (!(await store())) return;
+    closeModal(); render(); toast(t('savedMsg'));
+  };
+  const paid = sh.querySelector('[data-paid]');
+  if (paid) paid.onclick = async () => {
+    if (!(await store())) return;
+    closeModal(); render(); payBill(ex);
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (!confirm(t('confirmDelBill'))) return;
+    S.bills = S.bills.filter(x => x !== ex); delPhoto(ex.photo); save(); closeModal(); render(); toast(t('deleted'));
+  };
+  if (!ex) setTimeout(() => sh.querySelector('#b-name')?.focus(), 50);
+}
+/* «Оплачено»: открыть готовый расход; после записи убрать счёт, фото — оставить у расхода или удалить */
+function payBill(b) {
+  openTx(null, false, {
+    preset: { type: 'expense', amount: b.amount || 0, account: accById(b.account) ? b.account : activeAccounts()[0]?.id,
+      category: b.category, note: b.name, date: today() },
+    onSaved: tx => {
+      S.bills = S.bills.filter(x => x !== b);
+      if (b.photo) { if (confirm(t('keepPhoto'))) tx.photo = b.photo; else delPhoto(b.photo); }
+      save(); render(); toast(t('billPaid'));
+    },
+  });
 }
 
 function openSpend() {
@@ -650,6 +854,8 @@ function openSpend() {
       r.type === 'transfer' ? `${esc(accName(r.to))}` : esc(catById(r.category)?.name || ''),
       `${shortDate(r.next)} · ${esc(accName(r.account))}`, '−' + money(r.amount, curOf(r.account)))).join('') || row('', t('nothingPlanned'), '', '')}
       ${sp.upcoming.length ? row('', `<b>${t('sumTotal')}</b>`, '', `<b>−${money(sp.planned)}</b>`) : ''}</div>
+    ${sp.bills.length ? `<div class="h2">${t('bills')}</div><div class="list">${sp.bills.map(x => row('🧾', esc(x.name), x.due ? t('dueBy', shortDate(x.due)) : t('noDue'), '−' + money(x.amount, curOf(x.account)))).join('')}
+      ${row('', `<b>${t('sumTotal')}</b>`, '', `<b>−${money(sp.billsSum)}</b>`)}</div>` : ''}
     <div class="card row"><b class="grow">${t('canSpend')}</b><b class="${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</b></div>
     <p class="note">${t('spendNote')}</p>
     <button class="ghost wide" data-goto-rec>${t('mRecurring')}</button>`);
@@ -758,7 +964,8 @@ function openGoal(id) {
 /* ---------- резервная копия ---------- */
 async function exportData() {
   const name = `finansy-${today()}.json`;
-  const file = new File([JSON.stringify(S, null, 1)], name, { type: 'application/json' });
+  const photos = {}; usedPhotoIds().forEach(id => { if (PHOTOS[id]) photos[id] = PHOTOS[id]; });   // фото квитанций — тоже в копию
+  const file = new File([JSON.stringify({ ...S, photos }, null, 1)], name, { type: 'application/json' });
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   const done = () => { S.lastBackup = Date.now(); save(); render(); toast(t('backupSaved')); };
   if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -778,14 +985,17 @@ $('#importFile').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.accounts) || !Array.isArray(d.tx)) throw new Error(t('notBackup'));
     if (!confirm(t('importConfirm', d.tx.length))) return;
+    const photos = d.photos || {}; delete d.photos;
     S = d; fixData();
+    for (const [pid, p] of Object.entries(photos)) await putPhoto(pid, p).catch(() => {});
+    cleanPhotos();
     save(); applyRecurring(); fetchRates(); ui.sub = null; ui.tab = 'home'; render(); toast(t('loaded'));
   } catch (err) { alert(t('importFail', err.message)); }
 };
 function wipe() {
   if (!confirm(t('wipe1'))) return;
   if (!confirm(t('wipe2'))) return;
-  S = defaults(S.lang); fixData(); save(); ui.sub = null; ui.tab = 'home'; render();
+  S = defaults(S.lang); fixData(); cleanPhotos(); save(); ui.sub = null; ui.tab = 'home'; render();
 }
 
 /* ---------- обработка нажатий ---------- */
@@ -813,6 +1023,7 @@ const ACT = {
   cat: el => openCategory(el.dataset.id, el.dataset.kind),
   goal: el => openGoal(el.dataset.id),
   rec: el => openTx(el.dataset.id, true),
+  bill: el => openBill(el.dataset.id),
   export: exportData,
   import: () => $('#importFile').click(),
   wipe,
@@ -840,3 +1051,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
 applyRecurring();
 render();
 fetchRates();
+loadPhotos().then(render);

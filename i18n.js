@@ -843,3 +843,115 @@ HELP.pl = [
     <p><b>W jednym zakupie zapłaciłem za jedzenie i leki.</b> Zapisz dwie operacje: jedną w „Zakupy spożywcze”, drugą w „Zdrowie”.</p>
     <p><b>Brakuje potrzebnej kategorii.</b> Więcej → Kategorie → „+ Dodaj”.</p>`],
 ];
+
+/* ---------- «К оплате»: счета и квитанции на потом ---------- */
+Object.assign(I18N.ru, {
+  bills: 'К оплате', mBillsHint: 'квитанции и счета, которые нужно оплатить', billsCount: n => `неоплаченных счетов: ${n}`,
+  noBills: 'Нет счетов к оплате', addBill: '+ Счёт к оплате', billLink: '🧾 Счёт к оплате — заплатить позже',
+  billsNote: 'Сфотографируйте квитанцию и впишите сумму и срок — счёт будет здесь, пока вы его не оплатите. Неоплаченные счета со сроком в этом месяце (и без срока) заранее вычитаются из «Можно тратить».',
+  billT: 'Счёт к оплате', newBillT: 'Новый счёт', payBillT: 'Оплата счёта',
+  billName: 'Кому / за что', billPh: 'например, Газ за ноябрь', payBy: 'Оплатить до', payFrom: 'С какого счёта',
+  iban: 'Номер счёта', copy: 'Копировать', copied: 'Скопировано', copyFail: 'Не удалось скопировать',
+  takePhoto: 'Сфотографировать квитанцию', retake: 'Переснять', rmPhoto: 'Убрать фото', confirmRmPhoto: 'Удалить фото квитанции у этой операции?',
+  photoFail: 'Не удалось открыть фото', photoSaveFail: 'Не удалось сохранить фото — возможно, мало места в телефоне.',
+  paidBtn: 'Оплачено', delBill: 'Удалить счёт', confirmDelBill: 'Удалить этот счёт к оплате вместе с фото?',
+  keepPhoto: 'Расход записан, счёт убран из списка «К оплате».\n\nОставить фото квитанции у этого расхода?\nOK — оставить, Отмена — удалить фото.',
+  billPaid: 'Оплачено ✓', noDue: 'без срока', dueToday: 'оплатить сегодня',
+  overdue: s => `просрочен · срок был ${s}`, dueBy: s => `до ${s}`, receipt: 'Квитанция',
+  billFormNote: 'Сумму и категорию можно вписать и позже. Нажмите на фото, чтобы открыть его на весь экран.',
+});
+Object.assign(I18N.uk, {
+  bills: 'До оплати', mBillsHint: 'квитанції та рахунки, які треба оплатити', billsCount: n => `неоплачених рахунків: ${n}`,
+  noBills: 'Немає рахунків до оплати', addBill: '+ Рахунок до оплати', billLink: '🧾 Рахунок до оплати — заплатити пізніше',
+  billsNote: 'Сфотографуйте квитанцію і впишіть суму та термін — рахунок буде тут, доки ви його не оплатите. Неоплачені рахунки з терміном у цьому місяці (і без терміну) заздалегідь віднімаються від «Можна витрачати».',
+  billT: 'Рахунок до оплати', newBillT: 'Новий рахунок', payBillT: 'Оплата рахунку',
+  billName: 'Кому / за що', billPh: 'наприклад, Газ за листопад', payBy: 'Оплатити до', payFrom: 'З якого рахунку',
+  iban: 'Номер рахунку', copy: 'Копіювати', copied: 'Скопійовано', copyFail: 'Не вдалося скопіювати',
+  takePhoto: 'Сфотографувати квитанцію', retake: 'Перезняти', rmPhoto: 'Прибрати фото', confirmRmPhoto: 'Видалити фото квитанції в цієї операції?',
+  photoFail: 'Не вдалося відкрити фото', photoSaveFail: 'Не вдалося зберегти фото — можливо, мало місця в телефоні.',
+  paidBtn: 'Оплачено', delBill: 'Видалити рахунок', confirmDelBill: 'Видалити цей рахунок до оплати разом із фото?',
+  keepPhoto: 'Витрату записано, рахунок прибрано зі списку «До оплати».\n\nЗалишити фото квитанції в цієї витрати?\nOK — залишити, Скасувати — видалити фото.',
+  billPaid: 'Оплачено ✓', noDue: 'без терміну', dueToday: 'оплатити сьогодні',
+  overdue: s => `прострочено · термін був ${s}`, dueBy: s => `до ${s}`, receipt: 'Квитанція',
+  billFormNote: 'Суму й категорію можна вписати й пізніше. Натисніть на фото, щоб відкрити його на весь екран.',
+});
+Object.assign(I18N.en, {
+  bills: 'To pay', mBillsHint: 'bills and invoices you need to pay', billsCount: n => `unpaid bills: ${n}`,
+  noBills: 'No bills to pay', addBill: '+ Bill to pay', billLink: '🧾 Bill to pay — pay later',
+  billsNote: 'Take a photo of the bill and enter the amount and due date — it stays here until you pay it. Unpaid bills due this month (or with no due date) are subtracted from “Safe to spend” in advance.',
+  billT: 'Bill to pay', newBillT: 'New bill', payBillT: 'Pay bill',
+  billName: 'To whom / what for', billPh: 'e.g. Gas for November', payBy: 'Pay by', payFrom: 'Pay from',
+  iban: 'Account number', copy: 'Copy', copied: 'Copied', copyFail: 'Could not copy',
+  takePhoto: 'Take a photo of the bill', retake: 'Retake', rmPhoto: 'Remove photo', confirmRmPhoto: 'Delete the receipt photo from this transaction?',
+  photoFail: 'Could not open the photo', photoSaveFail: 'Could not save the photo — the phone may be low on space.',
+  paidBtn: 'Paid', delBill: 'Delete bill', confirmDelBill: 'Delete this bill together with its photo?',
+  keepPhoto: 'The expense is recorded and the bill is removed from “To pay”.\n\nKeep the bill photo with this expense?\nOK — keep, Cancel — delete the photo.',
+  billPaid: 'Paid ✓', noDue: 'no due date', dueToday: 'due today',
+  overdue: s => `overdue · was due ${s}`, dueBy: s => `due ${s}`, receipt: 'Receipt',
+  billFormNote: 'You can fill in the amount and category later. Tap the photo to open it full screen.',
+});
+Object.assign(I18N.pl, {
+  bills: 'Do zapłaty', mBillsHint: 'rachunki i faktury do opłacenia', billsCount: n => `nieopłacone rachunki: ${n}`,
+  noBills: 'Brak rachunków do zapłaty', addBill: '+ Rachunek do zapłaty', billLink: '🧾 Rachunek do zapłaty — zapłacić później',
+  billsNote: 'Zrób zdjęcie rachunku i wpisz kwotę oraz termin — rachunek będzie tu, dopóki go nie opłacisz. Nieopłacone rachunki z terminem w tym miesiącu (i bez terminu) są z góry odejmowane od „Do wydania”.',
+  billT: 'Rachunek do zapłaty', newBillT: 'Nowy rachunek', payBillT: 'Opłata rachunku',
+  billName: 'Komu / za co', billPh: 'np. Gaz za listopad', payBy: 'Zapłacić do', payFrom: 'Z którego konta',
+  iban: 'Numer konta', copy: 'Kopiuj', copied: 'Skopiowano', copyFail: 'Nie udało się skopiować',
+  takePhoto: 'Zrób zdjęcie rachunku', retake: 'Zrób ponownie', rmPhoto: 'Usuń zdjęcie', confirmRmPhoto: 'Usunąć zdjęcie rachunku z tej operacji?',
+  photoFail: 'Nie udało się otworzyć zdjęcia', photoSaveFail: 'Nie udało się zapisać zdjęcia — być może w telefonie brakuje miejsca.',
+  paidBtn: 'Zapłacone', delBill: 'Usuń rachunek', confirmDelBill: 'Usunąć ten rachunek razem ze zdjęciem?',
+  keepPhoto: 'Wydatek zapisany, rachunek usunięty z listy „Do zapłaty”.\n\nZachować zdjęcie rachunku przy tym wydatku?\nOK — zachować, Anuluj — usunąć zdjęcie.',
+  billPaid: 'Zapłacone ✓', noDue: 'bez terminu', dueToday: 'zapłacić dziś',
+  overdue: s => `po terminie · termin był ${s}`, dueBy: s => `do ${s}`, receipt: 'Rachunek',
+  billFormNote: 'Kwotę i kategorię można wpisać później. Dotknij zdjęcia, aby otworzyć je na cały ekran.',
+});
+
+/* Раздел справки про «К оплате» — после раздела про «Можно тратить» */
+{
+  const sec = {
+    ru: ['🧾', 'К оплате: квитанции на потом', `
+    <p>Пришёл счёт, но платить пока рано? Нажмите <b>«+»</b> → внизу окна <b>«Счёт к оплате»</b>. Или: Ещё → К оплате → «+ Счёт к оплате».</p>
+    <ul>
+      <li><b>📷 Сфотографировать квитанцию.</b> Фото уменьшается, чтобы не занимать много места, но текст остаётся читаемым. Нажмите на фото — оно откроется на весь экран, ещё нажатие — увеличится.</li>
+      <li>Впишите <b>сумму</b>, <b>срок</b> и, если нужно, <b>номер счёта</b>. Номер потом копируется кнопкой «Копировать» и вставляется в приложение банка.</li>
+    </ul>
+    <p>Неоплаченные счета видны на главном экране, просроченные и сегодняшние — красным. Счета со сроком в этом месяце (и без срока) заранее вычитаются из <b>«Можно тратить»</b>.</p>
+    <p>Заплатили — откройте счёт и нажмите <b>«Оплачено»</b>. Откроется готовый расход: проверьте и нажмите «Готово». Фото квитанции можно оставить у этого расхода или удалить.</p>
+    <p><b>Совет:</b> если на квитанции есть QR-код для оплаты, откройте фото на весь экран и наведите на него сканер в приложении банка.</p>
+    <p>Фото входят в резервную копию, поэтому копия с фото весит больше. Ненужные фото лучше удалять.</p>`],
+    uk: ['🧾', 'До оплати: квитанції на потім', `
+    <p>Прийшов рахунок, але платити ще рано? Натисніть <b>«+»</b> → унизу вікна <b>«Рахунок до оплати»</b>. Або: Ще → До оплати → «+ Рахунок до оплати».</p>
+    <ul>
+      <li><b>📷 Сфотографувати квитанцію.</b> Фото зменшується, щоб не займати багато місця, але текст лишається читабельним. Натисніть на фото — воно відкриється на весь екран, ще одне натискання — збільшиться.</li>
+      <li>Впишіть <b>суму</b>, <b>термін</b> і, якщо треба, <b>номер рахунку</b>. Номер потім копіюється кнопкою «Копіювати» і вставляється в застосунок банку.</li>
+    </ul>
+    <p>Неоплачені рахунки видно на головному екрані, прострочені й сьогоднішні — червоним. Рахунки з терміном у цьому місяці (і без терміну) заздалегідь віднімаються від <b>«Можна витрачати»</b>.</p>
+    <p>Заплатили — відкрийте рахунок і натисніть <b>«Оплачено»</b>. Відкриється готова витрата: перевірте й натисніть «Готово». Фото квитанції можна залишити в цієї витрати або видалити.</p>
+    <p><b>Порада:</b> якщо на квитанції є QR-код для оплати, відкрийте фото на весь екран і наведіть на нього сканер у застосунку банку.</p>
+    <p>Фото входять до резервної копії, тож копія з фото важить більше. Непотрібні фото краще видаляти.</p>`],
+    en: ['🧾', 'To pay: bills for later', `
+    <p>Got a bill but it’s not time to pay yet? Tap <b>“+”</b> → at the bottom of the window <b>“Bill to pay”</b>. Or: More → To pay → “+ Bill to pay”.</p>
+    <ul>
+      <li><b>📷 Take a photo of the bill.</b> The photo is made smaller so it doesn’t take much space, but the text stays readable. Tap the photo to open it full screen, tap again to zoom in.</li>
+      <li>Enter the <b>amount</b>, the <b>due date</b> and, if needed, the <b>account number</b>. You can later copy the number with the “Copy” button and paste it into your banking app.</li>
+    </ul>
+    <p>Unpaid bills are shown on the home screen; overdue ones and those due today are in red. Bills due this month (or with no due date) are subtracted from <b>“Safe to spend”</b> in advance.</p>
+    <p>Once paid, open the bill and tap <b>“Paid”</b>. A ready-made expense opens: check it and tap “Done”. You can keep the bill photo with this expense or delete it.</p>
+    <p><b>Tip:</b> if the bill has a payment QR code, open the photo full screen and point your banking app’s scanner at it.</p>
+    <p>Photos are included in the backup, so a backup with photos is larger. It’s best to delete photos you no longer need.</p>`],
+    pl: ['🧾', 'Do zapłaty: rachunki na później', `
+    <p>Przyszedł rachunek, ale jeszcze za wcześnie, by płacić? Dotknij <b>„+”</b> → na dole okna <b>„Rachunek do zapłaty”</b>. Albo: Więcej → Do zapłaty → „+ Rachunek do zapłaty”.</p>
+    <ul>
+      <li><b>📷 Zrób zdjęcie rachunku.</b> Zdjęcie jest zmniejszane, aby nie zajmowało dużo miejsca, ale tekst pozostaje czytelny. Dotknij zdjęcia — otworzy się na cały ekran, kolejne dotknięcie je powiększy.</li>
+      <li>Wpisz <b>kwotę</b>, <b>termin</b> i w razie potrzeby <b>numer konta</b>. Numer można potem skopiować przyciskiem „Kopiuj” i wkleić w aplikacji banku.</li>
+    </ul>
+    <p>Nieopłacone rachunki widać na ekranie głównym, te po terminie i na dziś — na czerwono. Rachunki z terminem w tym miesiącu (i bez terminu) są z góry odejmowane od <b>„Do wydania”</b>.</p>
+    <p>Po zapłacie otwórz rachunek i dotknij <b>„Zapłacone”</b>. Otworzy się gotowy wydatek: sprawdź go i dotknij „Gotowe”. Zdjęcie rachunku można zachować przy tym wydatku albo usunąć.</p>
+    <p><b>Wskazówka:</b> jeśli na rachunku jest kod QR do płatności, otwórz zdjęcie na cały ekran i zeskanuj je aplikacją banku.</p>
+    <p>Zdjęcia trafiają do kopii zapasowej, więc kopia ze zdjęciami jest większa. Niepotrzebne zdjęcia najlepiej usuwać.</p>`],
+  };
+  for (const l in sec) {
+    const i = HELP[l].findIndex(s => s[0] === '💰');
+    HELP[l].splice(i < 0 ? HELP[l].length : i + 1, 0, sec[l]);
+  }
+}
