@@ -411,13 +411,12 @@ function vHome() {
       <div class="stat"><span class="sub">${t('savedShort')}</span><b>${money(st.saved)}</b></div>
     </div>`;
 
-  if (S.goals.length) h += `<div class="h2">${t('goals')}</div>` + S.goals.map(g => goalCard(g, b)).join('');
-
   for (const g of GROUP_IDS) {
     const list = accs.filter(a => a.group === g);
     if (!list.length) continue;
     h += `<div class="h2">${t(g)}</div><div class="list">` + list.map(a => accRow(a, b)).join('') + `</div>`;
   }
+  if (S.goals.length) h += `<div class="h2">${t('goals')}</div>` + S.goals.map(g => goalCard(g, b)).join('');
   const miss = missingRates();
   if (miss.length) h += `<div class="hint"><b>${t('noRateTitle', miss.join(', '))}</b>${t('noRateText')}
     <br><br><button class="btn" data-act="goto" data-tab="more" data-sub="currency">${t('mCurrency')}</button></div>`;

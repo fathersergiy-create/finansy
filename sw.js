@@ -1,6 +1,6 @@
 // Позволяет программе открываться без интернета.
 // Сначала пробуем взять свежую версию из сети, если сети нет — берём сохранённую.
-const CACHE = 'finansy-v4';
+const CACHE = 'finansy-v5';
 const FILES = ['./', './index.html', './i18n.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
