@@ -2,7 +2,7 @@
 // Сначала пробуем взять свежую версию с сайта, если сети нет — берём сохранённую.
 // cache: 'no-cache' — всегда спрашивать сайт, не изменился ли файл
 // (иначе телефон до 10 минут показывает старую версию из своей памяти).
-const CACHE = 'finansy-v7';
+const CACHE = 'finansy-v8';
 const FILES = ['./', './index.html', './i18n.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

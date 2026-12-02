@@ -983,3 +983,7 @@ Object.assign(I18N.en, { mAbout: 'About', aboutName: 'My Finance', author: 'Auth
 Object.assign(I18N.pl, { mAbout: 'O aplikacji', aboutName: 'Moje finanse', author: 'Autor', writeTg: 'Napisz do autora na Telegramie', writeMail: 'Napisz do autora e-mail',
   aboutText: 'Prosta aplikacja do prowadzenia budżetu osobistego. Darmowa, bez reklam i subskrypcji. Wszystkie zapisy są przechowywane tylko w Twoim telefonie i nigdzie nie są wysyłane.',
   madeWith: 'Aplikacja powstała we współpracy z Claude — asystentem AI firmy Anthropic.' });
+Object.assign(I18N.ru, { authorChannel: 'Канал автора в Телеграм' });
+Object.assign(I18N.uk, { authorChannel: 'Канал автора в Телеграм' });
+Object.assign(I18N.en, { authorChannel: 'Author’s Telegram channel' });
+Object.assign(I18N.pl, { authorChannel: 'Kanał autora na Telegramie' });

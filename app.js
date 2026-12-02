@@ -5,10 +5,10 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.02-7';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.02-8';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
-   telegram — имя пользователя без @, email — адрес почты. */
-const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', email: '' };
+   telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
+const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
 const $ = s => document.querySelector(s);
 const p2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -527,7 +527,9 @@ function vAbout() {
   const tg = AUTHOR.telegram.replace(/^@/, '');
   const link = (href, icon, text) => `<a class="item" href="${href}" target="_blank" rel="noopener"><span class="ico">${icon}</span>
     <span class="grow">${text}</span><span class="sub">›</span></a>`;
-  const contacts = [tg && link('https://t.me/' + encodeURIComponent(tg), '✈️', `${t('writeTg')}<div class="sub">@${esc(tg)}</div>`),
+  const ch = (AUTHOR.channel || '').replace(/^@/, '');
+  const contacts = [ch && link('https://t.me/' + encodeURIComponent(ch), '📣', `${t('authorChannel')}<div class="sub">${esc(AUTHOR.channelName || '@' + ch)}</div>`),
+    tg && link('https://t.me/' + encodeURIComponent(tg), '✈️', `${t('writeTg')}<div class="sub">@${esc(tg)}</div>`),
     AUTHOR.email && link('mailto:' + AUTHOR.email, '✉️', `${t('writeMail')}<div class="sub">${esc(AUTHOR.email)}</div>`)].filter(Boolean);
   return `<div class="card" style="text-align:center">
       <img src="icon-180.png" alt="" style="width:72px;height:72px;border-radius:16px;margin:4px auto 8px;display:block">
