@@ -334,6 +334,20 @@ function txRow(x, showDate) {
     <span class="amt ${cls}">${amt}</span></button>`;
 }
 
+/* Кнопка «Сохранить копию» на главном экране и когда копия сохранялась в последний раз */
+function backupRow() {
+  let when, old = true;
+  if (S.lastBackup) {
+    const d = new Date(S.lastBackup), n = new Date();
+    const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    let ago;
+    try { ago = new Intl.RelativeTimeFormat(LOC(), { numeric: 'auto' }).format(-days, 'day'); } catch (e) { ago = d.toLocaleDateString(LOC()); }
+    when = t('lastCopy', ago); old = days > 14;
+  } else when = t('noCopyYet');
+  return `<button class="card row" data-act="export" style="padding:12px 16px"><span class="ico">💾</span>
+    <span class="grow"><div><b>${t('backupBtn')}</b></div><div class="sub" ${old ? 'style="color:var(--red)"' : ''}>${when}</div></span><span class="sub">›</span></button>`;
+}
+
 function billRow(x) {
   const td = today(), late = x.due && x.due <= td;
   const when = !x.due ? t('noDue') : x.due === td ? t('dueToday') : x.due < td ? t('overdue', shortDate(x.due)) : t('dueBy', shortDate(x.due));
@@ -380,9 +394,6 @@ function vHome() {
     h += `<div class="hint"><b>${t('startTitle')}</b>${t('startText')}<br><br>
       <button class="btn" data-act="goto" data-tab="more" data-sub="accounts">${t('startBtn')}</button>
       <button class="link" style="margin-left:12px" data-act="goto" data-tab="more" data-sub="help">${t('help')}</button></div>`;
-  } else if (S.tx.length && (!S.lastBackup || (Date.now() - S.lastBackup) > 14 * 864e5)) {
-    h += `<div class="hint"><b>${t('backupTitle')}</b>${S.lastBackup ? t('backupOld') : t('backupNever')} ${t('backupWhy')}
-      <br><br><button class="btn" data-act="export">${t('backupBtn')}</button></div>`;
   }
 
   const sp = spendInfo();
@@ -392,6 +403,7 @@ function vHome() {
     <div class="sub row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:10px">
       <span>${t('inSavings')} <b>${money(savings)}</b></span><span>${t('total')} <b>${money(total)}</b></span></div></button>`;
   if (S.bills.length) h += `<div class="h2">${t('bills')}</div><div class="list">${sortBills(S.bills).map(billRow).join('')}</div>`;
+  if (S.tx.length || S.bills.length) h += backupRow();
   h += `<div class="h2">${monthName(+thisMonth().slice(5))}</div>
     <div class="stats">
       <div class="stat"><span class="sub">${t('incomes')}</span><b class="pos">${money(st.inc)}</b></div>

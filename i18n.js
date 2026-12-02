@@ -516,7 +516,8 @@ HELP.ru = [
     <p>При первом запуске язык выбирается по языку телефона. Названия ваших счетов и категорий не переводятся — вы назвали их сами, и их можно переименовать.</p>`],
   ['💾', 'Резервная копия — важно!', `
     <p>Все записи хранятся <b>только в этом телефоне</b>, никуда не отправляются. Если телефон потеряется или сломается, без копии они пропадут.</p>
-    <p><b>Раз в 1–2 недели:</b> Ещё → Резервная копия → <b>Сохранить копию</b> → «Сохранить в Файлы» → iCloud Drive. Программа сама напомнит, если копия давно не сохранялась.</p>
+    <p><b>Раз в 1–2 недели:</b> нажмите <b>💾 Сохранить копию</b> на главном экране (или Ещё → Резервная копия) → «Сохранить в Файлы» → iCloud Drive. Под кнопкой видно, когда копия сохранялась в последний раз; если давно — красным.</p>
+    <p>Каждая копия — отдельный файл с датой в названии (<i>finansy-2026-12-02.json</i>). Старые файлы программа удалить не может — айфон не даёт ей доступа к папкам. Иногда удаляйте их сами в приложении «Файлы», оставляя несколько последних.</p>
     <p><b>Восстановить</b> (например, на новом телефоне): Ещё → Резервная копия → <b>Загрузить из копии</b> → выберите самый свежий файл <i>finansy-…json</i>.</p>
     <p>Так же можно перенести данные на компьютер: откройте программу в браузере компьютера и загрузите туда файл копии. Помните, что после этого записи на телефоне и на компьютере живут отдельно.</p>`],
   ['🔄', 'Обновления программы', `
@@ -621,7 +622,8 @@ HELP.uk = [
     <p>Під час першого запуску мова обирається за мовою телефона. Назви ваших рахунків і категорій не перекладаються — ви назвали їх самі, і їх можна перейменувати.</p>`],
   ['💾', 'Резервна копія — важливо!', `
     <p>Усі записи зберігаються <b>лише в цьому телефоні</b>, нікуди не надсилаються. Якщо телефон загубиться чи зламається, без копії вони зникнуть.</p>
-    <p><b>Раз на 1–2 тижні:</b> Ще → Резервна копія → <b>Зберегти копію</b> → «Зберегти у Файли» → iCloud Drive. Програма сама нагадає, якщо копію давно не зберігали.</p>
+    <p><b>Раз на 1–2 тижні:</b> натисніть <b>💾 Зберегти копію</b> на головному екрані (або Ще → Резервна копія) → «Зберегти у Файли» → iCloud Drive. Під кнопкою видно, коли копію зберігали востаннє; якщо давно — червоним.</p>
+    <p>Кожна копія — окремий файл з датою в назві (<i>finansy-2026-12-02.json</i>). Старі файли програма видалити не може — айфон не дає їй доступу до папок. Іноді видаляйте їх самі в застосунку «Файли», залишаючи кілька останніх.</p>
     <p><b>Відновити</b> (наприклад, на новому телефоні): Ще → Резервна копія → <b>Завантажити з копії</b> → оберіть найсвіжіший файл <i>finansy-…json</i>.</p>
     <p>Так само можна перенести дані на комп’ютер: відкрийте програму в браузері комп’ютера й завантажте туди файл копії. Пам’ятайте, що після цього записи на телефоні й на комп’ютері живуть окремо.</p>`],
   ['🔄', 'Оновлення програми', `
@@ -726,7 +728,8 @@ HELP.en = [
     <p>On first launch the language follows your phone’s language. The names of your accounts and categories are not translated — you named them yourself, and you can rename them.</p>`],
   ['💾', 'Backup — important!', `
     <p>All records are stored <b>only on this phone</b> and are never sent anywhere. If the phone is lost or broken, they are gone without a backup.</p>
-    <p><b>Every 1–2 weeks:</b> More → Backup → <b>Save backup</b> → “Save to Files” → iCloud Drive. The app reminds you if you haven’t saved one for a while.</p>
+    <p><b>Every 1–2 weeks:</b> tap <b>💾 Save backup</b> on the home screen (or More → Backup) → “Save to Files” → iCloud Drive. Below the button you can see when the last backup was saved; if it was long ago, it turns red.</p>
+    <p>Each backup is a separate file with the date in its name (<i>finansy-2026-12-02.json</i>). The app can’t delete old files — the iPhone doesn’t give it access to your folders. Delete them yourself from time to time in the Files app, keeping the last few.</p>
     <p><b>Restore</b> (e.g. on a new phone): More → Backup → <b>Restore from backup</b> → choose the newest file <i>finansy-…json</i>.</p>
     <p>You can also move your data to a computer: open the app in the computer’s browser and load the backup file there. Remember that after that, the phone and computer keep separate records.</p>`],
   ['🔄', 'App updates', `
@@ -831,7 +834,8 @@ HELP.pl = [
     <p>Przy pierwszym uruchomieniu język jest wybierany według języka telefonu. Nazwy Twoich kont i kategorii nie są tłumaczone — nadałeś je sam i możesz je zmienić.</p>`],
   ['💾', 'Kopia zapasowa — ważne!', `
     <p>Wszystkie zapisy są przechowywane <b>tylko w tym telefonie</b> i nigdzie nie są wysyłane. Jeśli telefon zginie lub się zepsuje, bez kopii przepadną.</p>
-    <p><b>Co 1–2 tygodnie:</b> Więcej → Kopia zapasowa → <b>Zapisz kopię</b> → „Zachowaj w Plikach” → iCloud Drive. Aplikacja sama przypomni, jeśli dawno nie zapisano kopii.</p>
+    <p><b>Co 1–2 tygodnie:</b> dotknij <b>💾 Zapisz kopię</b> na ekranie głównym (albo Więcej → Kopia zapasowa) → „Zachowaj w Plikach” → iCloud Drive. Pod przyciskiem widać, kiedy ostatnio zapisano kopię; jeśli dawno — na czerwono.</p>
+    <p>Każda kopia to osobny plik z datą w nazwie (<i>finansy-2026-12-02.json</i>). Aplikacja nie może usuwać starych plików — iPhone nie daje jej dostępu do folderów. Usuwaj je od czasu do czasu sam w aplikacji Pliki, zostawiając kilka ostatnich.</p>
     <p><b>Przywracanie</b> (np. na nowym telefonie): Więcej → Kopia zapasowa → <b>Wczytaj z kopii</b> → wybierz najnowszy plik <i>finansy-…json</i>.</p>
     <p>W ten sam sposób można przenieść dane na komputer: otwórz aplikację w przeglądarce komputera i wczytaj tam plik kopii. Pamiętaj, że potem zapisy w telefonie i na komputerze są prowadzone osobno.</p>`],
   ['🔄', 'Aktualizacje aplikacji', `
@@ -955,3 +959,9 @@ Object.assign(I18N.pl, {
     HELP[l].splice(i < 0 ? HELP[l].length : i + 1, 0, sec[l]);
   }
 }
+
+/* Кнопка копии на главном экране */
+Object.assign(I18N.ru, { lastCopy: s => `копия: ${s}`, noCopyYet: 'копия ещё не сохранялась' });
+Object.assign(I18N.uk, { lastCopy: s => `копія: ${s}`, noCopyYet: 'копію ще не зберігали' });
+Object.assign(I18N.en, { lastCopy: s => `last backup: ${s}`, noCopyYet: 'no backup saved yet' });
+Object.assign(I18N.pl, { lastCopy: s => `kopia: ${s}`, noCopyYet: 'kopia jeszcze nie była zapisana' });
