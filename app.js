@@ -5,6 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
+const APP_VERSION = '2026.12.02-6';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 const $ = s => document.querySelector(s);
 const p2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -511,7 +512,8 @@ function vMore() {
     ${it('lang', '🌐', t('mLang'), LANGS[S.lang])}
     ${it('help', '❓', t('mHelp'), t('mHelpHint'))}
   </div>
-  <p class="note">${t('privacy')}</p>`;
+  <p class="note">${t('privacy')}</p>
+  <p class="note" style="text-align:center">${t('version')} ${APP_VERSION}</p>`;
 }
 function vBills() {
   return (S.bills.length ? `<div class="list">${sortBills(S.bills).map(billRow).join('')}</div>` : `<div class="empty">${t('noBills')}</div>`) +
@@ -1058,7 +1060,16 @@ document.addEventListener('click', e => {
 /* ---------- запуск ---------- */
 load();
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // когда на сайте появилась новая версия и она установилась — один раз перезагрузить страницу
+  const hadSW = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSW || reloaded || !$('#modal').hidden) return;   // не мешать, если открыто окно с вводом
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
 applyRecurring();
 render();
 fetchRates();

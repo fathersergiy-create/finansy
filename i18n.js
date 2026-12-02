@@ -965,3 +965,7 @@ Object.assign(I18N.ru, { lastCopy: s => `копия: ${s}`, noCopyYet: 'копи
 Object.assign(I18N.uk, { lastCopy: s => `копія: ${s}`, noCopyYet: 'копію ще не зберігали' });
 Object.assign(I18N.en, { lastCopy: s => `last backup: ${s}`, noCopyYet: 'no backup saved yet' });
 Object.assign(I18N.pl, { lastCopy: s => `kopia: ${s}`, noCopyYet: 'kopia jeszcze nie była zapisana' });
+Object.assign(I18N.ru, { version: 'Версия' });
+Object.assign(I18N.uk, { version: 'Версія' });
+Object.assign(I18N.en, { version: 'Version' });
+Object.assign(I18N.pl, { version: 'Wersja' });
