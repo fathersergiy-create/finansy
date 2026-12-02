@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Финансы">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Мои финансы</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{
+  --bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--line:#e5e5ea;
+  --accent:#0a7cff;--accent-soft:#e3efff;--green:#1a8f4c;--red:#d93025;--chip:#eef0f4;
+  --shadow:0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--card:#1c1c1e;--text:#f2f2f7;--muted:#98989f;--line:#2c2c2e;
+  --accent:#3d9bff;--accent-soft:#0f2a4a;--green:#34c759;--red:#ff6b5e;--chip:#2c2c2e;--shadow:none;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--bg);
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 8px}
+header h1{margin:0;font-size:28px;font-weight:700}
+main{max-width:640px;margin:0 auto;padding:4px 16px calc(96px + env(safe-area-inset-bottom))}
+header .inner{max-width:640px;margin:0 auto}
+.card{display:block;width:100%;background:var(--card);border-radius:14px;padding:14px 16px;
+  margin:0 0 12px;box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.sub{color:var(--muted);font-size:14px}
+.sub.row{justify-content:space-between;margin-top:6px}
+.big{font-size:32px;font-weight:700;letter-spacing:-.5px}
+.h2{font-size:13px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:20px 4px 8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:16px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.ico{width:34px;height:34px;border-radius:10px;background:var(--chip);display:grid;place-items:center;font-size:18px;flex:none}
+.list{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:12px;box-shadow:var(--shadow)}
+.item{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .amt{font-weight:600;white-space:nowrap}
+.progress{height:8px;border-radius:4px;background:var(--chip);margin-top:10px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.monthnav{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+.monthnav button{width:44px;height:44px;border-radius:22px;background:var(--card);font-size:22px;display:grid;place-items:center;box-shadow:var(--shadow)}
+.monthnav b{font-size:18px}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:2px;margin:0 0 12px}
+.seg button{flex:1;text-align:center;padding:8px 4px;border-radius:8px;font-size:15px}
+.seg button.on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.bar{height:6px;border-radius:3px;background:var(--accent);margin-top:6px}
+.bar.inc{background:var(--green)}
+.daylabel{font-size:13px;color:var(--muted);margin:16px 4px 6px;display:flex;justify-content:space-between}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.hint{background:var(--accent-soft);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.hint b{display:block;margin-bottom:4px}
+.btn{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:10px 16px;font-weight:600;text-align:center}
+.btn.wide,.danger.wide,.ghost.wide{display:block;width:100%;margin-top:10px}
+.ghost{background:var(--card);color:var(--accent);border-radius:10px;padding:12px 16px;font-weight:600;text-align:center;box-shadow:var(--shadow)}
+.danger{color:var(--red);background:var(--card);border-radius:10px;padding:12px 16px;text-align:center;font-weight:600}
+.filter{display:flex;align-items:center;gap:8px;background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.filter button{margin-left:auto;font-size:18px;width:32px;height:32px}
+table.year{width:100%;border-collapse:collapse;font-size:14px}
+table.year td,table.year th{padding:8px 6px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+table.year th{color:var(--muted);font-weight:500;border-top:0}
+table.year td:first-child,table.year th:first-child{text-align:left}
+
+/* нижнее меню */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:color-mix(in srgb,var(--card) 92%,transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
+  display:flex;justify-content:space-around;align-items:center;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted);min-width:60px;padding:2px 0}
+nav button span{font-size:22px;line-height:28px}
+nav button.on{color:var(--accent)}
+nav .plus{width:52px;height:52px;min-width:52px;border-radius:26px;background:var(--accent);color:#fff;font-size:30px;
+  justify-content:center;box-shadow:0 4px 12px rgba(10,124,255,.35)}
+
+/* всплывающее окно */
+#modal[hidden]{display:none}
+#modal{position:fixed;inset:0;z-index:20}
+.backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--bg);
+  border-radius:16px 16px 0 0;padding:0 16px calc(24px + env(safe-area-inset-bottom));
+  max-width:640px;margin:0 auto;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+.sheet-head{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;
+  padding:14px 0 10px;z-index:1}
+.sheet-head b{font-size:17px}
+.link{color:var(--accent);font-size:17px;padding:4px 0}
+.link.strong{font-weight:600}
+.amount{width:100%;font-size:40px;font-weight:700;text-align:center;border:0;background:var(--card);border-radius:14px;
+  padding:12px;margin-bottom:12px;outline:none}
+.label{font-size:13px;color:var(--muted);margin:4px 4px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{background:var(--card);border-radius:18px;padding:7px 12px;font-size:15px;border:2px solid transparent}
+.chip.on{border-color:var(--accent);background:var(--accent-soft)}
+.field{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);
+  border-radius:12px;padding:6px 6px 6px 14px;margin-bottom:8px;min-height:48px}
+.field>span{color:var(--muted);flex:none}
+.field input,.field select{border:0;background:transparent;text-align:right;outline:none;padding:8px;min-width:0;flex:1;max-width:65%}
+.field input[type=checkbox]{flex:none;width:22px;height:22px;max-width:none}
+.checks{background:var(--card);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.checks label{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+.checks label:first-child{border-top:0}
+.checks input{width:20px;height:20px}
+.note{font-size:13px;color:var(--muted);margin:4px 4px 12px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:rgba(30,30,30,.92);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;
+  opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header><div class="inner"><h1 id="title">Финансы</h1></div></header>
+<main id="view"></main>
+<nav id="tabs">
+  <button data-act="tab" data-v="home"><span>🏠</span>Главная</button>
+  <button data-act="tab" data-v="ops"><span>📋</span>Операции</button>
+  <button class="plus" data-act="add" aria-label="Добавить операцию">+</button>
+  <button data-act="tab" data-v="reports"><span>📊</span>Отчёты</button>
+  <button data-act="tab" data-v="more"><span>⚙️</span>Ещё</button>
+</nav>
+<div id="modal" hidden></div>
+<div id="toast"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+/* =====================================================================
+   Мои финансы — личный учёт. Все данные хранятся только на этом
+   устройстве (localStorage). Суммы хранятся в грошах (целые числа).
+   ===================================================================== */
+const KEY = 'my-finance-v1';
+const $ = s => document.querySelector(s);
+const p2 = n => String(n).padStart(2, '0');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
+const money = c => fmt.format((c || 0) / 100);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const MONTHS_SHORT = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+const TYPES = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' };
+const GROUPS = { card: 'Карты', cash: 'Наличные', savings: 'Накопления' };
+
+function today() { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+const thisMonth = () => today().slice(0, 7);
+function shiftMonth(ym, d) { let [y, m] = ym.split('-').map(Number); m += d; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${p2(m)}`; }
+function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; }
+function periodLabel(p) { return p.length === 4 ? `${p} год` : monthLabel(p); }
+function dayLabel(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' }); }
+function shortDate(ds) { const [, m, d] = ds.split('-').map(Number); return `${d} ${MONTHS_SHORT[m - 1]}`; }
+function dateFor(y, m, day) { const last = new Date(y, m, 0).getDate(); return `${y}-${p2(m)}-${p2(Math.min(day, last))}`; }
+function nextDate(cur, day) { let [y, m] = cur.split('-').map(Number); m++; if (m > 12) { m = 1; y++; } return dateFor(y, m, day); }
+function firstDate(day) { const t = today(); const [y, m] = t.split('-').map(Number); const c = dateFor(y, m, day); return c >= t ? c : nextDate(c, day); }
+function parseAmt(s) {
+  s = String(s || '').replace(/\s/g, '').replace(/zł/gi, '').replace(',', '.');
+  if (!s) return 0;
+  const n = parseFloat(s);
+  return isFinite(n) ? Math.round(n * 100) : NaN;
+}
+const amtInput = c => c ? (c / 100).toFixed(2).replace('.', ',') : '';
+
+/* ---------- данные по умолчанию ---------- */
+function defaults() {
+  const acc = (id, name, group, icon) => ({ id, name, group, icon, start: 0, archived: false });
+  const cat = (id, name, kind, icon) => ({ id, name, kind, icon });
+  return {
+    v: 1,
+    accounts: [
+      acc('mil', 'Millennium — карта', 'card', '💳'),
+      acc('poczta', 'Bank Pocztowy — карта', 'card', '💳'),
+      acc('cash', 'Наличные', 'cash', '💵'),
+      acc('mil_cushion', 'Подушка (Millennium)', 'savings', '🛟'),
+      acc('mil_travel', 'Путешествия (Millennium)', 'savings', '✈️'),
+      acc('cash_cushion', 'Подушка — наличные', 'savings', '🛟'),
+    ],
+    categories: [
+      cat('food', 'Продукты', 'expense', '🛒'),
+      cat('dorm', 'Общежитие детей', 'expense', '🏠'),
+      cat('net', 'Интернет', 'expense', '🌐'),
+      cat('phone', 'Телефоны', 'expense', '📱'),
+      cat('bills', 'Счета и коммуналка', 'expense', '🧾'),
+      cat('med', 'Медицина', 'expense', '💊'),
+      cat('toys', 'Игрушки детям', 'expense', '🧸'),
+      cat('kids', 'Дети — прочее', 'expense', '🎒'),
+      cat('clothes', 'Одежда', 'expense', '👕'),
+      cat('transport', 'Транспорт', 'expense', '🚌'),
+      cat('charity', 'Благотворительность', 'expense', '❤️'),
+      cat('gifts', 'Подарки', 'expense', '🎁'),
+      cat('cafe', 'Кафе', 'expense', '☕'),
+      cat('other', 'Прочее', 'expense', '📦'),
+      cat('sal_k', 'Зарплата — больница К', 'income', '🏥'),
+      cat('sal_x', 'Зарплата — больница Х', 'income', '🏥'),
+      cat('firm', 'Фирма', 'income', '💼'),
+      cat('inc_other', 'Прочие доходы', 'income', '➕'),
+    ],
+    goals: [
+      { id: 'g_cushion', name: 'Подушка безопасности', icon: '🛟', target: 0, accounts: ['mil_cushion', 'cash_cushion'] },
+      { id: 'g_travel', name: 'Путешествия', icon: '✈️', target: 0, accounts: ['mil_travel'] },
+    ],
+    tx: [],
+    recurring: [],
+    lastBackup: null,
+    lastAccount: 'mil',
+  };
+}
+
+let S;
+function load() {
+  try { const j = localStorage.getItem(KEY); S = j ? JSON.parse(j) : defaults(); }
+  catch (e) { S = defaults(); }
+  for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
+  // Старый банк = Bank Pocztowy: убрать лишний счёт из первой версии, если он не использовался
+  const old = S.accounts.find(a => a.id === 'old');
+  if (old && !old.start && !S.tx.some(t => t.account === 'old' || t.to === 'old') && !S.recurring.some(r => r.account === 'old' || r.to === 'old')) {
+    S.accounts = S.accounts.filter(a => a.id !== 'old');
+    S.goals.forEach(g => g.accounts = g.accounts.filter(x => x !== 'old'));
+    const p = S.accounts.find(a => a.id === 'poczta');
+    if (p && p.name === 'Почтовый — карта') p.name = 'Bank Pocztowy — карта';
+    save();
+  }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { alert('Не удалось сохранить данные: ' + e.message); }
+}
+
+/* ---------- расчёты ---------- */
+const accById = id => S.accounts.find(a => a.id === id);
+const catById = id => S.categories.find(c => c.id === id);
+const accName = id => accById(id)?.name || '(удалённый счёт)';
+const activeAccounts = () => S.accounts.filter(a => !a.archived);
+function balances() {
+  const b = {};
+  S.accounts.forEach(a => b[a.id] = a.start || 0);
+  const add = (id, v) => { b[id] = (b[id] || 0) + v; };
+  for (const t of S.tx) {
+    if (t.type === 'income') add(t.account, t.amount);
+    else if (t.type === 'expense') add(t.account, -t.amount);
+    else { add(t.account, -t.amount); add(t.to, t.amount); }
+  }
+  return b;
+}
+const isSavings = id => accById(id)?.group === 'savings';
+function periodStats(prefix) {
+  let inc = 0, exp = 0, saved = 0;
+  for (const t of S.tx) {
+    if (!t.date.startsWith(prefix)) continue;
+    if (t.type === 'income') { inc += t.amount; if (isSavings(t.account)) saved += t.amount; }
+    else if (t.type === 'expense') { exp += t.amount; if (isSavings(t.account)) saved -= t.amount; }
+    else { if (isSavings(t.to)) saved += t.amount; if (isSavings(t.account)) saved -= t.amount; }
+  }
+  return { inc, exp, saved };
+}
+function byCategory(prefix, kind) {
+  const m = {};
+  for (const t of S.tx) if (t.type === kind && t.date.startsWith(prefix)) m[t.category] = (m[t.category] || 0) + t.amount;
+  return Object.entries(m).map(([id, v]) => ({ id, v, c: catById(id) })).sort((a, b) => b.v - a.v);
+}
+const sortTx = list => list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+
+/* ---------- регулярные операции (автопереводы) ---------- */
+function applyRecurring() {
+  const td = today(); let n = 0;
+  for (const r of S.recurring) {
+    if (!r.active) continue;
+    let guard = 0;
+    while (r.next && r.next <= td && guard++ < 60) {
+      S.tx.push({ id: uid(), type: r.type, amount: r.amount, account: r.account, to: r.to || null,
+        category: r.category || null, date: r.next, note: r.note || '', rec: r.id, created: Date.now() });
+      n++;
+      r.next = nextDate(r.next, r.day);
+    }
+  }
+  if (n) { save(); setTimeout(() => toast(`Добавлено автоматических операций: ${n}`), 300); }
+}
+
+/* ---------- интерфейс ---------- */
+const ui = { tab: 'home', sub: null, month: thisMonth(), rep: 'month', repMonth: thisMonth(), repYear: +today().slice(0, 4), filter: null };
+const TITLES = { home: 'Финансы', ops: 'Операции', reports: 'Отчёты', more: 'Ещё' };
+const SUBTITLES = { accounts: 'Счета', categories: 'Категории', goals: 'Цели', recurring: 'Автоплатежи', backup: 'Резервная копия' };
+
+function render() {
+  $('#title').textContent = ui.tab === 'more' && ui.sub ? SUBTITLES[ui.sub] : TITLES[ui.tab];
+  document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === ui.tab));
+  const v = { home: vHome, ops: vOps, reports: vReports, more: vMore }[ui.tab];
+  $('#view').innerHTML = v();
+}
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function txRow(t, showDate) {
+  let icon, title, sub, amt, cls = '';
+  const note = t.note ? ' · ' + esc(t.note) : '';
+  if (t.type === 'transfer') {
+    icon = '🔁'; title = 'Перевод'; sub = `${esc(accName(t.account))} → ${esc(accName(t.to))}`; amt = money(t.amount);
+  } else {
+    const c = catById(t.category);
+    icon = c?.icon || '❔'; title = esc(c?.name || 'Без категории'); sub = esc(accName(t.account));
+    amt = (t.type === 'income' ? '+' : '−') + money(t.amount); cls = t.type === 'income' ? 'pos' : '';
+  }
+  const d = showDate ? shortDate(t.date) + ' · ' : '';
+  return `<button class="item" data-act="tx" data-id="${t.id}"><span class="ico">${icon}</span>
+    <span class="grow"><div class="t">${title}</div><div class="sub t">${d}${sub}${note}</div></span>
+    <span class="amt ${cls}">${amt}</span></button>`;
+}
+
+function goalCard(g, b) {
+  const have = g.accounts.reduce((s, id) => s + (b[id] || 0), 0);
+  const pct = g.target > 0 ? Math.min(100, Math.max(0, Math.round(have / g.target * 100))) : 0;
+  return `<button class="card" data-act="goal" data-id="${g.id}">
+    <div class="row"><span class="ico">${esc(g.icon)}</span><b class="grow">${esc(g.name)}</b><b>${money(have)}</b></div>
+    ${g.target > 0 ? `<div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="sub row"><span>${pct}% из ${money(g.target)}</span><span>${have < g.target ? 'осталось ' + money(g.target - have) : 'Цель достигнута 🎉'}</span></div>`
+    : `<div class="sub" style="margin-top:4px">Сумма цели не задана — нажмите, чтобы указать</div>`}
+  </button>`;
+}
+
+function monthNav(label, scope) {
+  return `<div class="monthnav"><button data-act="nav" data-scope="${scope}" data-v="-1" aria-label="Назад">‹</button>
+    <b>${label}</b><button data-act="nav" data-scope="${scope}" data-v="1" aria-label="Вперёд">›</button></div>`;
+}
+
+/* ----- Главная ----- */
+function vHome() {
+  const b = balances(), accs = activeAccounts();
+  const total = accs.reduce((s, a) => s + (b[a.id] || 0), 0);
+  const savings = accs.filter(a => a.group === 'savings').reduce((s, a) => s + (b[a.id] || 0), 0);
+  const st = periodStats(thisMonth());
+  let h = '';
+
+  if (!S.tx.length && S.accounts.every(a => !a.start)) {
+    h += `<div class="hint"><b>С чего начать</b>Укажите, сколько денег сейчас лежит на каждом счёте и в наличных.
+      Потом записывайте операции кнопкой «+».<br><br><button class="btn" data-act="goto" data-tab="more" data-sub="accounts">Указать остатки</button></div>`;
+  } else if (S.tx.length && (!S.lastBackup || (Date.now() - S.lastBackup) > 14 * 864e5)) {
+    h += `<div class="hint"><b>Сохраните копию данных</b>${S.lastBackup ? 'Последняя копия была больше двух недель назад.' : 'Вы ещё ни разу не сохраняли копию.'}
+      Это защитит записи, если с телефоном что-то случится.<br><br><button class="btn" data-act="export">Сохранить копию</button></div>`;
+  }
+
+  h += `<div class="card"><div class="sub">Всего денег</div><div class="big">${money(total)}</div>
+    <div class="sub">из них в накоплениях: ${money(savings)}</div></div>`;
+  h += `<div class="h2">${MONTHS[+thisMonth().slice(5) - 1]}</div>
+    <div class="stats">
+      <div class="stat"><span class="sub">Доходы</span><b class="pos">${money(st.inc)}</b></div>
+      <div class="stat"><span class="sub">Расходы</span><b>${money(st.exp)}</b></div>
+      <div class="stat"><span class="sub">Отложено</span><b>${money(st.saved)}</b></div>
+    </div>`;
+
+  if (S.goals.length) h += `<div class="h2">Цели</div>` + S.goals.map(g => goalCard(g, b)).join('');
+
+  for (const g of ['card', 'cash', 'savings']) {
+    const list = accs.filter(a => a.group === g);
+    if (!list.length) continue;
+    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a =>
+      `<button class="item" data-act="acc" data-id="${a.id}"><span class="ico">${esc(a.icon)}</span>
+        <span class="grow t">${esc(a.name)}</span><span class="amt ${(b[a.id] || 0) < 0 ? 'neg' : ''}">${money(b[a.id])}</span></button>`).join('') + `</div>`;
+  }
+
+  const recent = sortTx(S.tx).slice(0, 5);
+  if (recent.length) h += `<div class="h2">Последние операции</div><div class="list">${recent.map(t => txRow(t, true)).join('')}</div>
+    <button class="ghost wide" data-act="tab" data-v="ops">Все операции</button>`;
+  return h;
+}
+
+/* ----- Операции ----- */
+function vOps() {
+  let list, h = '';
+  if (ui.filter) {
+    const c = catById(ui.filter.cat);
+    list = S.tx.filter(t => t.date.startsWith(ui.filter.prefix) && t.category === ui.filter.cat);
+    h += `<div class="filter"><span>${c?.icon || ''} <b>${esc(c?.name || '')}</b> · ${periodLabel(ui.filter.prefix)}</span>
+      <button data-act="clearfilter" aria-label="Сбросить фильтр">✕</button></div>`;
+  } else {
+    list = S.tx.filter(t => t.date.startsWith(ui.month));
+    h += monthNav(monthLabel(ui.month), 'ops');
+  }
+  if (!list.length) return h + `<div class="empty">Здесь пока нет операций.<br>Нажмите «+», чтобы добавить.</div>`;
+  const sum = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0), 0);
+  if (ui.filter) h += `<div class="card row"><span class="grow sub">Итого</span><b>${money(Math.abs(sum))}</b></div>`;
+  let day = '', dayItems = [];
+  const flush = () => {
+    if (!dayItems.length) return;
+    h += `<div class="daylabel"><span>${dayLabel(day)}</span></div><div class="list">${dayItems.join('')}</div>`;
+    dayItems = [];
+  };
+  for (const t of sortTx(list)) { if (t.date !== day) { flush(); day = t.date; } dayItems.push(txRow(t)); }
+  flush();
+  return h;
+}
+
+/* ----- Отчёты ----- */
+function catBars(rows, prefix, kind) {
+  if (!rows.length) return `<div class="card sub">Нет записей</div>`;
+  const max = rows[0].v, total = rows.reduce((s, r) => s + r.v, 0);
+  return `<div class="list">` + rows.map(r => `<button class="item" data-act="catops" data-id="${r.id}" data-p="${prefix}">
+    <span class="ico">${r.c?.icon || '❔'}</span><span class="grow"><div class="row"><span class="grow t">${esc(r.c?.name || 'Без категории')}</span>
+    <span class="amt">${money(r.v)}</span></div><div class="row"><div class="grow"><div class="bar ${kind === 'income' ? 'inc' : ''}" style="width:${Math.max(2, r.v / max * 100)}%"></div></div>
+    <span class="sub" style="width:40px;text-align:right">${Math.round(r.v / total * 100)}%</span></div></span></button>`).join('') + `</div>`;
+}
+function vReports() {
+  const isM = ui.rep === 'month';
+  const prefix = isM ? ui.repMonth : String(ui.repYear);
+  const st = periodStats(prefix);
+  let h = `<div class="seg"><button data-act="rep" data-v="month" class="${isM ? 'on' : ''}">Месяц</button>
+    <button data-act="rep" data-v="year" class="${!isM ? 'on' : ''}">Год</button></div>`;
+  h += monthNav(isM ? monthLabel(prefix) : `${prefix} год`, 'rep');
+  h += `<div class="stats">
+    <div class="stat"><span class="sub">Доходы</span><b class="pos">${money(st.inc)}</b></div>
+    <div class="stat"><span class="sub">Расходы</span><b>${money(st.exp)}</b></div>
+    <div class="stat"><span class="sub">Разница</span><b class="${st.inc - st.exp < 0 ? 'neg' : ''}">${money(st.inc - st.exp)}</b></div></div>`;
+  h += `<div class="card row"><span class="grow sub">Отложено в накопления</span><b>${money(st.saved)}</b></div>`;
+  h += `<div class="h2">Расходы по категориям</div>` + catBars(byCategory(prefix, 'expense'), prefix, 'expense');
+  h += `<div class="h2">Доходы по источникам</div>` + catBars(byCategory(prefix, 'income'), prefix, 'income');
+  if (!isM) {
+    h += `<div class="h2">По месяцам</div><div class="card"><table class="year"><tr><th>Месяц</th><th>Доходы</th><th>Расходы</th><th>Разница</th></tr>`;
+    for (let m = 1; m <= 12; m++) {
+      const s = periodStats(`${prefix}-${p2(m)}`);
+      if (!s.inc && !s.exp) continue;
+      h += `<tr><td>${MONTHS_SHORT[m - 1]}</td><td class="pos">${money(s.inc)}</td><td>${money(s.exp)}</td><td class="${s.inc - s.exp < 0 ? 'neg' : ''}">${money(s.inc - s.exp)}</td></tr>`;
+    }
+    h += `</table></div>`;
+  }
+  h += `<p class="note">Нажмите на категорию, чтобы увидеть все её операции. Переводы между своими счетами не считаются ни доходом, ни расходом.</p>`;
+  return h;
+}
+
+/* ----- Ещё ----- */
+function vMore() {
+  if (ui.sub) return `<button class="link" data-act="back" style="margin-bottom:12px">‹ Назад</button>` + ({
+    accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup }[ui.sub])();
+  const it = (sub, icon, name, hint) => `<button class="item" data-act="sub" data-v="${sub}"><span class="ico">${icon}</span>
+    <span class="grow"><div>${name}</div><div class="sub">${hint}</div></span><span class="sub">›</span></button>`;
+  return `<div class="list">
+    ${it('accounts', '💳', 'Счета', 'карты, наличные, накопительные счета')}
+    ${it('goals', '🎯', 'Цели накоплений', 'подушка, путешествия, компьютер…')}
+    ${it('categories', '🏷️', 'Категории', 'на что тратите и откуда доходы')}
+    ${it('recurring', '🔁', 'Автоплатежи', 'регулярные переводы, например на подушку')}
+    ${it('backup', '💾', 'Резервная копия', 'сохранить или загрузить данные')}
+  </div>
+  <p class="note">Все данные хранятся только на этом устройстве. Никуда не отправляются.</p>`;
+}
+function vAccounts() {
+  const b = balances(); let h = '';
+  for (const g of ['card', 'cash', 'savings']) {
+    const list = S.accounts.filter(a => a.group === g);
+    if (!list.length) continue;
+    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a => `<button class="item" data-act="acc" data-id="${a.id}">
+      <span class="ico">${esc(a.icon)}</span><span class="grow"><div class="t">${esc(a.name)}</div>${a.archived ? '<div class="sub">скрыт</div>' : ''}</span>
+      <span class="amt">${money(b[a.id])}</span></button>`).join('') + `</div>`;
+  }
+  return h + `<button class="ghost wide" data-act="acc">+ Добавить счёт</button>
+    <p class="note">Нажмите на счёт, чтобы переименовать его или указать начальный остаток — сколько денег на нём было до первой записи.</p>`;
+}
+function vCategories() {
+  const cnt = {}; S.tx.forEach(t => { if (t.category) cnt[t.category] = (cnt[t.category] || 0) + 1; });
+  const sec = (kind, title) => `<div class="h2">${title}</div><div class="list">` + S.categories.filter(c => c.kind === kind).map(c =>
+    `<button class="item" data-act="cat" data-id="${c.id}"><span class="ico">${esc(c.icon)}</span><span class="grow t">${esc(c.name)}</span>
+     <span class="sub">${cnt[c.id] || 0}</span></button>`).join('') + `</div>
+    <button class="ghost wide" data-act="cat" data-kind="${kind}">+ Добавить</button>`;
+  return sec('expense', 'Расходы') + sec('income', 'Доходы');
+}
+function vGoals() {
+  const b = balances();
+  return S.goals.map(g => goalCard(g, b)).join('') + `<button class="ghost wide" data-act="goal">+ Новая цель</button>
+    <p class="note">Цель показывает сумму на привязанных к ней счетах. Например, «Подушка безопасности» складывает счёт в Millennium и наличные.</p>`;
+}
+function vRecurring() {
+  let h = '';
+  if (S.recurring.length) h += `<div class="list">` + S.recurring.map(r => {
+    const what = r.type === 'transfer' ? `${esc(accName(r.account))} → ${esc(accName(r.to))}` : `${esc(catById(r.category)?.name || '')} · ${esc(accName(r.account))}`;
+    return `<button class="item" data-act="rec" data-id="${r.id}"><span class="ico">🔁</span>
+      <span class="grow"><div class="t">${what}</div><div class="sub">${r.day}-го числа · ${r.active ? 'следующий ' + shortDate(r.next) : 'выключен'}</div></span>
+      <span class="amt">${money(r.amount)}</span></button>`;
+  }).join('') + `</div>`;
+  else h += `<div class="empty">Пока нет автоплатежей</div>`;
+  return h + `<button class="ghost wide" data-act="rec">+ Добавить автоплатёж</button>
+    <p class="note">Если банк каждый месяц сам переводит деньги, например с карты Millennium на «Подушку», добавьте такой перевод сюда. Программа будет записывать его сама в нужный день.</p>`;
+}
+function vBackup() {
+  return `<div class="card"><b>Сохранить копию</b><p class="sub">Создаёт файл со всеми вашими записями. На iPhone выберите «Сохранить в Файлы» → iCloud Drive.</p>
+    <button class="btn" data-act="export">Сохранить копию</button>
+    <p class="sub">${S.lastBackup ? 'Последняя копия: ' + new Date(S.lastBackup).toLocaleString('ru-RU') : 'Копия ещё не сохранялась'}</p></div>
+  <div class="card"><b>Загрузить из копии</b><p class="sub">Заменит текущие данные содержимым файла. Так же можно перенести записи с телефона на компьютер и обратно.</p>
+    <button class="btn" data-act="import">Выбрать файл…</button></div>
+  <button class="danger wide" data-act="wipe">Удалить все данные</button>`;
+}
+
+/* ---------- окна редактирования ---------- */
+function modal(html) {
+  const m = $('#modal');
+  m.innerHTML = `<div class="backdrop"></div><div class="sheet">${html}</div>`;
+  m.hidden = false;
+  m.querySelector('.backdrop').onclick = closeModal;
+  const x = m.querySelector('[data-x]'); if (x) x.onclick = closeModal;
+  return m.querySelector('.sheet');
+}
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function head(title) { return `<div class="sheet-head"><button class="link" data-x>Отмена</button><b>${title}</b><button class="link strong" data-save>Готово</button></div>`; }
+function accSelect(id, sel) {
+  const opts = g => S.accounts.filter(a => a.group === g && (!a.archived || a.id === sel))
+    .map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+  return `<select id="${id}">${['card', 'cash', 'savings'].map(g => `<optgroup label="${GROUPS[g]}">${opts(g)}</optgroup>`).join('')}</select>`;
+}
+
+/* Операция или автоплатёж (isRec = true) */
+function openTx(id, isRec) {
+  const store = isRec ? S.recurring : S.tx;
+  const ex = id ? store.find(t => t.id === id) : null;
+  const def = activeAccounts()[0]?.id;
+  const t = ex ? { ...ex } : { type: 'expense', amount: 0, date: today(), account: accById(S.lastAccount) ? S.lastAccount : def,
+    to: null, category: null, note: '', day: new Date().getDate(), active: true };
+  if (isRec && !t.next) t.next = firstDate(t.day);
+
+  const grab = sh => {
+    t.amount = parseAmt(sh.querySelector('#f-amount').value);
+    t.account = sh.querySelector('#f-acc').value;
+    const to = sh.querySelector('#f-to'); if (to) t.to = to.value;
+    t.note = sh.querySelector('#f-note').value.trim();
+    if (isRec) { t.day = Math.min(31, Math.max(1, +sh.querySelector('#f-day').value || 1)); t.next = sh.querySelector('#f-next').value || firstDate(t.day); t.active = sh.querySelector('#f-active').checked; }
+    else t.date = sh.querySelector('#f-date').value || today();
+  };
+
+  const draw = () => {
+    if (t.type === 'transfer' && (!t.to || t.to === t.account)) t.to = activeAccounts().find(a => a.id !== t.account)?.id;
+    const cats = S.categories.filter(c => c.kind === t.type);
+    const sh = modal(`${head(ex ? (isRec ? 'Автоплатёж' : 'Изменить') : (isRec ? 'Новый автоплатёж' : 'Новая операция'))}
+      <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${t.type === k ? 'on' : ''}">${TYPES[k]}</button>`).join('')}</div>
+      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00 zł" value="${amtInput(t.amount)}">
+      ${t.type !== 'transfer' ? `<div class="label">${t.type === 'income' ? 'Откуда доход' : 'Категория'}</div>
+        <div class="chips">${cats.map(c => `<button data-cat="${c.id}" class="chip ${t.category === c.id ? 'on' : ''}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>` : ''}
+      <label class="field"><span>${t.type === 'income' ? 'На какой счёт' : t.type === 'transfer' ? 'Откуда' : 'С какого счёта'}</span>${accSelect('f-acc', t.account)}</label>
+      ${t.type === 'transfer' ? `<label class="field"><span>Куда</span>${accSelect('f-to', t.to)}</label>` : ''}
+      ${isRec ? `<label class="field"><span>Число месяца</span><input type="number" id="f-day" min="1" max="31" value="${t.day}"></label>
+        <label class="field"><span>Следующий раз</span><input type="date" id="f-next" value="${t.next}"></label>
+        <label class="field"><span>Включён</span><input type="checkbox" id="f-active" ${t.active ? 'checked' : ''}></label>`
+      : `<label class="field"><span>Дата</span><input type="date" id="f-date" value="${t.date}"></label>`}
+      <label class="field"><span>Заметка</span><input id="f-note" value="${esc(t.note)}" placeholder="необязательно"></label>
+      ${ex ? `<button class="danger wide" data-del>${isRec ? 'Удалить автоплатёж' : 'Удалить операцию'}</button>` : ''}
+      ${isRec && ex ? `<p class="note">Удаление автоплатежа не удаляет уже записанные им операции.</p>` : ''}`);
+
+    sh.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { grab(sh); if (t.type !== b.dataset.type) { t.type = b.dataset.type; t.category = null; } draw(); });
+    sh.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => {
+      t.category = b.dataset.cat;
+      sh.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    sh.querySelector('[data-save]').onclick = () => {
+      grab(sh);
+      if (!(t.amount > 0)) return toast('Введите сумму');
+      if (t.type !== 'transfer' && !t.category) return toast('Выберите категорию');
+      if (t.type === 'transfer' && t.to === t.account) return toast('Счета «откуда» и «куда» должны быть разными');
+      if (t.type !== 'transfer') t.to = null; else t.category = null;
+      if (ex) Object.assign(ex, t);
+      else store.push({ ...t, id: uid(), created: Date.now() });
+      if (!isRec) S.lastAccount = t.account;
+      save(); closeModal();
+      if (isRec) applyRecurring();
+      render(); toast(ex ? 'Изменено' : 'Сохранено');
+    };
+    const del = sh.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (!confirm(isRec ? 'Удалить этот автоплатёж?' : 'Удалить эту операцию?')) return;
+      store.splice(store.indexOf(ex), 1); save(); closeModal(); render(); toast('Удалено');
+    };
+    if (!ex) setTimeout(() => sh.querySelector('#f-amount')?.focus(), 50);
+  };
+  draw();
+}
+
+function openAccount(id) {
+  const ex = id ? accById(id) : null;
+  const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false };
+  const used = ex ? S.tx.some(t => t.account === id || t.to === id) || S.recurring.some(r => r.account === id || r.to === id) : false;
+  const sh = modal(`${head(ex ? 'Счёт' : 'Новый счёт')}
+    <label class="field"><span>Название</span><input id="a-name" value="${esc(a.name)}" placeholder="например, новая карта"></label>
+    <label class="field"><span>Значок</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
+    <label class="field"><span>Тип</span><select id="a-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${a.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label class="field"><span>Начальный остаток</span><input id="a-start" inputmode="decimal" value="${amtInput(a.start)}" placeholder="0,00"></label>
+    <p class="note">Начальный остаток — сколько денег было на счёте до первой записанной операции.</p>
+    ${ex ? `<label class="field"><span>Скрыть счёт</span><input type="checkbox" id="a-arch" ${a.archived ? 'checked' : ''}></label>
+      <button class="danger wide" data-del>Удалить счёт</button>` : ''}`);
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#a-name').value.trim();
+    if (!name) return toast('Введите название');
+    const start = parseAmt(sh.querySelector('#a-start').value);
+    if (isNaN(start)) return toast('Проверьте сумму остатка');
+    Object.assign(a, { name, icon: sh.querySelector('#a-icon').value.trim() || '💳', group: sh.querySelector('#a-group').value, start,
+      archived: !!sh.querySelector('#a-arch')?.checked });
+    if (ex) Object.assign(ex, a); else S.accounts.push({ ...a, id: uid() });
+    save(); closeModal(); render(); toast('Сохранено');
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (used) return alert('По этому счёту есть операции, поэтому удалить его нельзя. Вместо этого включите «Скрыть счёт» — он пропадёт из списков, а история останется.');
+    if (!confirm('Удалить этот счёт?')) return;
+    S.accounts = S.accounts.filter(x => x.id !== id);
+    S.goals.forEach(g => g.accounts = g.accounts.filter(x => x !== id));
+    save(); closeModal(); render();
+  };
+}
+
+function openCategory(id, kind) {
+  const ex = id ? catById(id) : null;
+  const c = ex ? { ...ex } : { name: '', icon: '🏷️', kind: kind || 'expense' };
+  const count = ex ? S.tx.filter(t => t.category === id).length + S.recurring.filter(r => r.category === id).length : 0;
+  const sh = modal(`${head(ex ? 'Категория' : c.kind === 'income' ? 'Новый источник дохода' : 'Новая категория расходов')}
+    <label class="field"><span>Название</span><input id="c-name" value="${esc(c.name)}" placeholder="например, Спорт"></label>
+    <label class="field"><span>Значок</span><input id="c-icon" value="${esc(c.icon)}" maxlength="4"></label>
+    ${ex ? `<button class="danger wide" data-del>Удалить категорию</button>` : ''}`);
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#c-name').value.trim();
+    if (!name) return toast('Введите название');
+    c.name = name; c.icon = sh.querySelector('#c-icon').value.trim() || '🏷️';
+    if (ex) Object.assign(ex, c); else S.categories.push({ ...c, id: uid() });
+    save(); closeModal(); render(); toast('Сохранено');
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (count) return alert(`Эта категория используется в ${count} записях, поэтому удалить её нельзя. Её можно переименовать.`);
+    if (!confirm('Удалить эту категорию?')) return;
+    S.categories = S.categories.filter(x => x.id !== id); save(); closeModal(); render();
+  };
+}
+
+function openGoal(id) {
+  const ex = id ? S.goals.find(g => g.id === id) : null;
+  const g = ex ? { ...ex, accounts: [...ex.accounts] } : { name: '', icon: '🎯', target: 0, accounts: [] };
+  const sh = modal(`${head(ex ? 'Цель' : 'Новая цель')}
+    <label class="field"><span>Название</span><input id="g-name" value="${esc(g.name)}" placeholder="например, Новый компьютер"></label>
+    <label class="field"><span>Значок</span><input id="g-icon" value="${esc(g.icon)}" maxlength="4"></label>
+    <label class="field"><span>Нужная сумма</span><input id="g-target" inputmode="decimal" value="${amtInput(g.target)}" placeholder="0,00"></label>
+    ${!ex ? `<div class="checks"><label><input type="checkbox" id="g-new" checked><span>Создать для цели отдельный счёт-копилку</span></label></div>
+      <p class="note">Копилка — это счёт в программе, куда вы будете «переводить» отложенные на цель деньги. Если деньги на цель лежат на уже существующем счёте, снимите галочку и отметьте этот счёт ниже.</p>` : ''}
+    <div class="label">Какие счета входят в цель</div>
+    <div class="checks">${S.accounts.filter(a => !a.archived || g.accounts.includes(a.id)).map(a =>
+      `<label><input type="checkbox" value="${a.id}" class="g-acc" ${g.accounts.includes(a.id) ? 'checked' : ''}><span>${esc(a.icon)} ${esc(a.name)}</span></label>`).join('')}</div>
+    ${ex ? `<button class="danger wide" data-del>Удалить цель</button><p class="note">Счета при этом не удаляются.</p>` : ''}`);
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#g-name').value.trim();
+    if (!name) return toast('Введите название');
+    const target = parseAmt(sh.querySelector('#g-target').value);
+    if (isNaN(target)) return toast('Проверьте сумму');
+    g.name = name; g.icon = sh.querySelector('#g-icon').value.trim() || '🎯'; g.target = target;
+    g.accounts = [...sh.querySelectorAll('.g-acc:checked')].map(x => x.value);
+    if (sh.querySelector('#g-new')?.checked) {
+      const aid = uid(); S.accounts.push({ id: aid, name, group: 'savings', icon: g.icon, start: 0, archived: false }); g.accounts.push(aid);
+    }
+    if (ex) Object.assign(ex, g); else S.goals.push({ ...g, id: uid() });
+    save(); closeModal(); render(); toast('Сохранено');
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (!confirm('Удалить эту цель?')) return;
+    S.goals = S.goals.filter(x => x.id !== id); save(); closeModal(); render();
+  };
+}
+
+/* ---------- резервная копия ---------- */
+async function exportData() {
+  const name = `finansy-${today()}.json`;
+  const file = new File([JSON.stringify(S, null, 1)], name, { type: 'application/json' });
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const done = () => { S.lastBackup = Date.now(); save(); render(); toast('Копия сохранена'); };
+  if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); done(); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  done();
+}
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.accounts) || !Array.isArray(d.tx)) throw new Error('это не файл копии');
+    if (!confirm(`В файле ${d.tx.length} операций. Заменить ими текущие данные?`)) return;
+    S = d;
+    for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
+    save(); applyRecurring(); ui.sub = null; ui.tab = 'home'; render(); toast('Данные загружены');
+  } catch (err) { alert('Не получилось загрузить файл: ' + err.message); }
+};
+function wipe() {
+  if (!confirm('Удалить ВСЕ записи, счета и цели? Это нельзя отменить.')) return;
+  if (!confirm('Точно? Советую сначала сохранить копию.')) return;
+  S = defaults(); save(); ui.sub = null; ui.tab = 'home'; render();
+}
+
+/* ---------- обработка нажатий ---------- */
+const ACT = {
+  tab: el => { ui.tab = el.dataset.v; ui.sub = null; ui.filter = null; render(); scrollTo(0, 0); },
+  add: () => openTx(),
+  tx: el => openTx(el.dataset.id),
+  nav: el => {
+    const d = +el.dataset.v;
+    if (el.dataset.scope === 'ops') ui.month = shiftMonth(ui.month, d);
+    else if (ui.rep === 'month') ui.repMonth = shiftMonth(ui.repMonth, d);
+    else ui.repYear += d;
+    render();
+  },
+  rep: el => { ui.rep = el.dataset.v; render(); },
+  catops: el => { ui.filter = { cat: el.dataset.id, prefix: el.dataset.p }; ui.tab = 'ops'; render(); scrollTo(0, 0); },
+  clearfilter: () => { ui.filter = null; render(); },
+  sub: el => { ui.sub = el.dataset.v; render(); scrollTo(0, 0); },
+  back: () => { ui.sub = null; render(); },
+  goto: el => { ui.tab = el.dataset.tab; ui.sub = el.dataset.sub || null; render(); scrollTo(0, 0); },
+  acc: el => openAccount(el.dataset.id),
+  cat: el => openCategory(el.dataset.id, el.dataset.kind),
+  goal: el => openGoal(el.dataset.id),
+  rec: el => openTx(el.dataset.id, true),
+  export: exportData,
+  import: () => $('#importFile').click(),
+  wipe,
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (el && !el.closest('#modal')) ACT[el.dataset.act]?.(el);
+});
+
+/* ---------- запуск ---------- */
+load();
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+applyRecurring();
+render();
+</script>
+</body>
+</html>
