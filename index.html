@@ -156,8 +156,47 @@ const KEY = 'my-finance-v1';
 const $ = s => document.querySelector(s);
 const p2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const fmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always' });
-const money = c => fmt.format((c || 0) / 100);
+/* ---------- валюты ---------- */
+const CURRENCIES = ['PLN', 'UAH', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'SEK', 'NOK', 'DKK', 'HUF', 'RON', 'CAD'];
+const fmts = {};
+function money(c, cur) {
+  cur = cur || S.currency || 'PLN';
+  if (!fmts[cur]) {
+    try { fmts[cur] = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', useGrouping: 'always' }); }
+    catch (e) { fmts[cur] = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur }); }
+  }
+  return fmts[cur].format((c || 0) / 100);
+}
+const curSymbol = cur => money(0, cur).replace(/[\d\s,.  ]/g, '') || cur;
+const accCur = a => (a && a.currency) || S.currency;
+const curOf = id => accCur(accById(id));
+/* Курс: сколько основной валюты стоит 1 единица cur. null — курс неизвестен */
+function rate(cur) {
+  const main = S.currency;
+  if (!cur || cur === main) return 1;
+  const man = S.rates?.manual?.[cur];
+  if (man > 0) return man;
+  const nbp = S.rates?.nbp || {};
+  const pln = c => c === 'PLN' ? 1 : nbp[c];
+  const a = pln(cur), b = pln(main);
+  return a > 0 && b > 0 ? a / b : null;
+}
+/* Перевести сумму (в грошах/центах) из валюты cur в основную */
+const conv = (c, cur) => { const r = rate(cur); return r == null ? 0 : Math.round((c || 0) * r); };
+const missingRates = () => [...new Set(S.accounts.filter(a => !a.archived).map(accCur))].filter(c => rate(c) == null);
+async function fetchRates(force) {
+  const r = S.rates || (S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 });
+  if (!force && Date.now() - (r.fetched || 0) < 6 * 3600e3) return;
+  try {
+    const res = await fetch('https://api.nbp.pl/api/exchangerates/tables/A/?format=json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    const nbp = {}; j[0].rates.forEach(x => nbp[x.code] = x.mid);
+    r.nbp = nbp; r.date = j[0].effectiveDate; r.fetched = Date.now();
+    save(); render();
+    if (force) toast('Курсы обновлены');
+  } catch (e) { if (force) toast('Не удалось обновить курсы — нет интернета?'); }
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const MONTHS_SHORT = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
@@ -175,7 +214,7 @@ function dateFor(y, m, day) { const last = new Date(y, m, 0).getDate(); return `
 function nextDate(cur, day) { let [y, m] = cur.split('-').map(Number); m++; if (m > 12) { m = 1; y++; } return dateFor(y, m, day); }
 function firstDate(day) { const t = today(); const [y, m] = t.split('-').map(Number); const c = dateFor(y, m, day); return c >= t ? c : nextDate(c, day); }
 function parseAmt(s) {
-  s = String(s || '').replace(/\s/g, '').replace(/zł/gi, '').replace(',', '.');
+  s = String(s || '').replace(/\s/g, '').replace(/[^\d,.\-]/g, '').replace(',', '.');
   if (!s) return 0;
   const n = parseFloat(s);
   return isFinite(n) ? Math.round(n * 100) : NaN;
@@ -188,6 +227,8 @@ function defaults() {
   const cat = (id, name, kind, icon) => ({ id, name, kind, icon });
   return {
     v: 1,
+    currency: 'PLN',
+    rates: { nbp: {}, manual: {}, date: null, fetched: 0 },
     accounts: [
       acc('card', 'Основная карта', 'card', '💳'),
       acc('cash', 'Наличные', 'cash', '💵'),
@@ -224,7 +265,16 @@ let S;
 function load() {
   try { const j = localStorage.getItem(KEY); S = j ? JSON.parse(j) : defaults(); }
   catch (e) { S = defaults(); }
+  fixData();
+}
+/* Дополнить данные из старых версий программы */
+function fixData() {
   for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
+  if (!S.currency) S.currency = 'PLN';
+  if (!S.rates) S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 };
+  if (!S.rates.manual) S.rates.manual = {};
+  if (!S.rates.nbp) S.rates.nbp = {};
+  S.accounts.forEach(a => { if (!a.currency) a.currency = S.currency; });
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -243,10 +293,16 @@ function balances() {
   for (const t of S.tx) {
     if (t.type === 'income') add(t.account, t.amount);
     else if (t.type === 'expense') add(t.account, -t.amount);
-    else { add(t.account, -t.amount); add(t.to, t.amount); }
+    else { add(t.account, -t.amount); add(t.to, toAmt(t)); }
   }
   return b;
 }
+/* Сколько пришло на счёт «куда» при переводе (в его валюте) */
+const toAmt = t => t.amountTo != null && curOf(t.account) !== curOf(t.to) ? t.amountTo : t.amount;
+/* Сумма операции в основной валюте */
+const txMain = t => conv(t.amount, curOf(t.account));
+/* Сумма по списку счетов в основной валюте */
+const sumMain = (accs, b) => accs.reduce((s, a) => s + conv(b[a.id] || 0, accCur(a)), 0);
 const isSavings = id => accById(id)?.group === 'savings';
 /* Счета, деньги на которых считаются свободными для трат */
 const isSpendable = a => a && !a.archived && a.group !== 'savings' && !a.excludeSpend;
@@ -255,11 +311,11 @@ function endOfMonth() { const t = today(); const [y, m] = t.split('-').map(Numbe
 function spendInfo() {
   const b = balances(), td = today(), eom = endOfMonth();
   const accs = S.accounts.filter(isSpendable);
-  const have = accs.reduce((s, a) => s + (b[a.id] || 0), 0);
+  const have = sumMain(accs, b);
   const upcoming = S.recurring.filter(r => r.active && r.next > td && r.next <= eom && isSpendable(accById(r.account)) &&
     (r.type === 'expense' || (r.type === 'transfer' && !isSpendable(accById(r.to)))))
     .sort((a, b) => a.next.localeCompare(b.next));
-  const planned = upcoming.reduce((s, r) => s + r.amount, 0);
+  const planned = upcoming.reduce((s, r) => s + txMain(r), 0);
   const free = have - planned;
   const daysLeft = +eom.slice(8) - +td.slice(8) + 1;
   return { b, accs, have, upcoming, planned, free, daysLeft, perDay: Math.floor(free / daysLeft) };
@@ -268,15 +324,16 @@ function periodStats(prefix) {
   let inc = 0, exp = 0, saved = 0;
   for (const t of S.tx) {
     if (!t.date.startsWith(prefix)) continue;
-    if (t.type === 'income') { inc += t.amount; if (isSavings(t.account)) saved += t.amount; }
-    else if (t.type === 'expense') { exp += t.amount; if (isSavings(t.account)) saved -= t.amount; }
-    else { if (isSavings(t.to)) saved += t.amount; if (isSavings(t.account)) saved -= t.amount; }
+    const v = txMain(t);
+    if (t.type === 'income') { inc += v; if (isSavings(t.account)) saved += v; }
+    else if (t.type === 'expense') { exp += v; if (isSavings(t.account)) saved -= v; }
+    else { if (isSavings(t.to)) saved += conv(toAmt(t), curOf(t.to)); if (isSavings(t.account)) saved -= v; }
   }
   return { inc, exp, saved };
 }
 function byCategory(prefix, kind) {
   const m = {};
-  for (const t of S.tx) if (t.type === kind && t.date.startsWith(prefix)) m[t.category] = (m[t.category] || 0) + t.amount;
+  for (const t of S.tx) if (t.type === kind && t.date.startsWith(prefix)) m[t.category] = (m[t.category] || 0) + txMain(t);
   return Object.entries(m).map(([id, v]) => ({ id, v, c: catById(id) })).sort((a, b) => b.v - a.v);
 }
 const sortTx = list => list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
@@ -288,7 +345,7 @@ function applyRecurring() {
     if (!r.active) continue;
     let guard = 0;
     while (r.next && r.next <= td && guard++ < 60) {
-      S.tx.push({ id: uid(), type: r.type, amount: r.amount, account: r.account, to: r.to || null,
+      S.tx.push({ id: uid(), type: r.type, amount: r.amount, amountTo: r.amountTo ?? null, account: r.account, to: r.to || null,
         category: r.category || null, date: r.next, note: r.note || '', rec: r.id, created: Date.now() });
       n++;
       r.next = nextDate(r.next, r.day);
@@ -300,7 +357,7 @@ function applyRecurring() {
 /* ---------- интерфейс ---------- */
 const ui = { tab: 'home', sub: null, month: thisMonth(), rep: 'month', repMonth: thisMonth(), repYear: +today().slice(0, 4), filter: null };
 const TITLES = { home: 'Финансы', ops: 'Операции', reports: 'Отчёты', more: 'Ещё' };
-const SUBTITLES = { accounts: 'Счета', categories: 'Категории', goals: 'Цели', recurring: 'Автоплатежи', backup: 'Резервная копия', help: 'Справка' };
+const SUBTITLES = { accounts: 'Счета', categories: 'Категории', goals: 'Цели', recurring: 'Автоплатежи', backup: 'Резервная копия', help: 'Справка', currency: 'Валюта и курсы' };
 
 function render() {
   $('#title').textContent = ui.tab === 'more' && ui.sub ? SUBTITLES[ui.sub] : TITLES[ui.tab];
@@ -318,11 +375,13 @@ function txRow(t, showDate) {
   let icon, title, sub, amt, cls = '';
   const note = t.note ? ' · ' + esc(t.note) : '';
   if (t.type === 'transfer') {
-    icon = '🔁'; title = 'Перевод'; sub = `${esc(accName(t.account))} → ${esc(accName(t.to))}`; amt = money(t.amount);
+    const c1 = curOf(t.account), c2 = curOf(t.to);
+    icon = c1 !== c2 ? '💱' : '🔁'; title = c1 !== c2 ? 'Обмен' : 'Перевод'; sub = `${esc(accName(t.account))} → ${esc(accName(t.to))}`;
+    amt = c1 !== c2 ? `<div style="text-align:right">−${money(t.amount, c1)}<div class="pos">+${money(toAmt(t), c2)}</div></div>` : money(t.amount, c1);
   } else {
     const c = catById(t.category);
     icon = c?.icon || '❔'; title = esc(c?.name || 'Без категории'); sub = esc(accName(t.account));
-    amt = (t.type === 'income' ? '+' : '−') + money(t.amount); cls = t.type === 'income' ? 'pos' : '';
+    amt = (t.type === 'income' ? '+' : '−') + money(t.amount, curOf(t.account)); cls = t.type === 'income' ? 'pos' : '';
   }
   const d = showDate ? shortDate(t.date) + ' · ' : '';
   return `<button class="item" data-act="tx" data-id="${t.id}"><span class="ico">${icon}</span>
@@ -331,7 +390,7 @@ function txRow(t, showDate) {
 }
 
 function goalCard(g, b) {
-  const have = g.accounts.reduce((s, id) => s + (b[id] || 0), 0);
+  const have = sumMain(g.accounts.map(accById).filter(Boolean), b);
   const pct = g.target > 0 ? Math.min(100, Math.max(0, Math.round(have / g.target * 100))) : 0;
   return `<button class="card" data-act="goal" data-id="${g.id}">
     <div class="row"><span class="ico">${esc(g.icon)}</span><b class="grow">${esc(g.name)}</b><b>${money(have)}</b></div>
@@ -339,6 +398,16 @@ function goalCard(g, b) {
       <div class="sub row"><span>${pct}% из ${money(g.target)}</span><span>${have < g.target ? 'осталось ' + money(g.target - have) : 'Цель достигнута 🎉'}</span></div>`
     : `<div class="sub" style="margin-top:4px">Сумма цели не задана — нажмите, чтобы указать</div>`}
   </button>`;
+}
+
+/* Строка счёта: сумма в своей валюте, для чужой валюты — ещё и в основной */
+function accRow(a, b, extra = '') {
+  const v = b[a.id] || 0, cur = accCur(a), foreign = cur !== S.currency;
+  const r = rate(cur);
+  const conv2 = foreign ? `<div class="sub">${r == null ? 'нет курса' : '≈ ' + money(conv(v, cur))}</div>` : '';
+  return `<button class="item" data-act="acc" data-id="${a.id}"><span class="ico">${esc(a.icon)}</span>
+    <span class="grow"><div class="t">${esc(a.name)}</div>${extra}</span>
+    <span style="text-align:right"><div class="amt ${v < 0 ? 'neg' : ''}">${money(v, cur)}</div>${conv2}</span></button>`;
 }
 
 function monthNav(label, scope) {
@@ -349,8 +418,8 @@ function monthNav(label, scope) {
 /* ----- Главная ----- */
 function vHome() {
   const b = balances(), accs = activeAccounts();
-  const total = accs.reduce((s, a) => s + (b[a.id] || 0), 0);
-  const savings = accs.filter(a => a.group === 'savings').reduce((s, a) => s + (b[a.id] || 0), 0);
+  const total = sumMain(accs, b);
+  const savings = sumMain(accs.filter(a => a.group === 'savings'), b);
   const st = periodStats(thisMonth());
   let h = '';
 
@@ -382,10 +451,11 @@ function vHome() {
   for (const g of ['card', 'cash', 'savings']) {
     const list = accs.filter(a => a.group === g);
     if (!list.length) continue;
-    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a =>
-      `<button class="item" data-act="acc" data-id="${a.id}"><span class="ico">${esc(a.icon)}</span>
-        <span class="grow t">${esc(a.name)}</span><span class="amt ${(b[a.id] || 0) < 0 ? 'neg' : ''}">${money(b[a.id])}</span></button>`).join('') + `</div>`;
+    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a => accRow(a, b)).join('') + `</div>`;
   }
+  const miss = missingRates();
+  if (miss.length) h += `<div class="hint"><b>Нет курса: ${miss.join(', ')}</b>Счета в этих валютах не входят в итоги.
+    Подключитесь к интернету или впишите курс вручную.<br><br><button class="btn" data-act="goto" data-tab="more" data-sub="currency">Валюта и курсы</button></div>`;
 
   const recent = sortTx(S.tx).slice(0, 5);
   if (recent.length) h += `<div class="h2">Последние операции</div><div class="list">${recent.map(t => txRow(t, true)).join('')}</div>
@@ -406,7 +476,7 @@ function vOps() {
     h += monthNav(monthLabel(ui.month), 'ops');
   }
   if (!list.length) return h + `<div class="empty">Здесь пока нет операций.<br>Нажмите «+», чтобы добавить.</div>`;
-  const sum = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0), 0);
+  const sum = list.reduce((s, t) => s + (t.type === 'income' ? txMain(t) : t.type === 'expense' ? -txMain(t) : 0), 0);
   if (ui.filter) h += `<div class="card row"><span class="grow sub">Итого</span><b>${money(Math.abs(sum))}</b></div>`;
   let day = '', dayItems = [];
   const flush = () => {
@@ -451,14 +521,15 @@ function vReports() {
     }
     h += `</table></div>`;
   }
-  h += `<p class="note">Нажмите на категорию, чтобы увидеть все её операции. Переводы между своими счетами не считаются ни доходом, ни расходом.</p>`;
+  h += `<p class="note">Нажмите на категорию, чтобы увидеть все её операции. Переводы между своими счетами не считаются ни доходом, ни расходом.
+    ${S.accounts.some(a => accCur(a) !== S.currency) ? `Суммы в других валютах пересчитаны в ${S.currency} по текущему курсу.` : ''}</p>`;
   return h;
 }
 
 /* ----- Ещё ----- */
 function vMore() {
   if (ui.sub) return `<button class="link" data-act="back" style="margin-bottom:12px">‹ Назад</button>` + ({
-    accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup, help: vHelp }[ui.sub])();
+    accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup, help: vHelp, currency: vCurrency }[ui.sub])();
   const it = (sub, icon, name, hint) => `<button class="item" data-act="sub" data-v="${sub}"><span class="ico">${icon}</span>
     <span class="grow"><div>${name}</div><div class="sub">${hint}</div></span><span class="sub">›</span></button>`;
   return `<div class="list">
@@ -466,6 +537,7 @@ function vMore() {
     ${it('goals', '🎯', 'Цели накоплений', 'подушка, путешествия, компьютер…')}
     ${it('categories', '🏷️', 'Категории', 'на что тратите и откуда доходы')}
     ${it('recurring', '🔁', 'Автоплатежи', 'регулярные переводы, например на подушку')}
+    ${it('currency', '💱', 'Валюта и курсы', `основная валюта: ${S.currency}`)}
     ${it('backup', '💾', 'Резервная копия', 'сохранить или загрузить данные')}
   </div>
   <div class="list">${it('help', '❓', 'Справка', 'как пользоваться программой')}</div>
@@ -476,9 +548,7 @@ function vAccounts() {
   for (const g of ['card', 'cash', 'savings']) {
     const list = S.accounts.filter(a => a.group === g);
     if (!list.length) continue;
-    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a => `<button class="item" data-act="acc" data-id="${a.id}">
-      <span class="ico">${esc(a.icon)}</span><span class="grow"><div class="t">${esc(a.name)}</div>${a.archived ? '<div class="sub">скрыт</div>' : ''}</span>
-      <span class="amt">${money(b[a.id])}</span></button>`).join('') + `</div>`;
+    h += `<div class="h2">${GROUPS[g]}</div><div class="list">` + list.map(a => accRow(a, b, a.archived ? '<div class="sub">скрыт</div>' : '')).join('') + `</div>`;
   }
   return h + `<button class="ghost wide" data-act="acc">+ Добавить счёт</button>
     <p class="note">Нажмите на счёт, чтобы переименовать его или указать начальный остаток — сколько денег на нём было до первой записи.</p>`;
@@ -502,13 +572,46 @@ function vRecurring() {
     const what = r.type === 'transfer' ? `${esc(accName(r.account))} → ${esc(accName(r.to))}` : `${esc(catById(r.category)?.name || '')} · ${esc(accName(r.account))}`;
     return `<button class="item" data-act="rec" data-id="${r.id}"><span class="ico">🔁</span>
       <span class="grow"><div class="t">${what}</div><div class="sub">${r.day}-го числа · ${r.active ? 'следующий ' + shortDate(r.next) : 'выключен'}</div></span>
-      <span class="amt">${money(r.amount)}</span></button>`;
+      <span class="amt">${money(r.amount, curOf(r.account))}</span></button>`;
   }).join('') + `</div>`;
   else h += `<div class="empty">Пока нет автоплатежей</div>`;
   return h + `<button class="ghost wide" data-act="rec">+ Добавить автоплатёж</button>
     <p class="note">Если банк каждый месяц сам переводит деньги, например с карты на «Подушку», добавьте такой перевод сюда. Программа будет записывать его сама в нужный день.
     Сюда же стоит добавить регулярные траты — аренду, интернет, телефон: тогда они заранее вычитаются из «Можно тратить».</p>`;
 }
+function vCurrency() {
+  const main = S.currency, r = S.rates;
+  const used = new Set(S.accounts.filter(a => !a.archived).map(accCur));
+  const list = [...new Set([...used, 'EUR', 'USD'])].filter(c => c !== main);
+  const rows = list.map(c => {
+    const v = rate(c), man = r.manual[c] > 0;
+    return `<div class="item"><span class="ico">${curSymbol(c)}</span>
+      <span class="grow"><div>1 ${c} = ${v == null ? '—' : money(Math.round(v * 100), main)}</div>
+      <div class="sub">${man ? 'вписан вручную' : v == null ? 'курса нет' : 'курс NBP' + (r.date ? ' на ' + shortDate(r.date) : '')}${used.has(c) ? '' : ' · не используется'}</div></span>
+      <input data-rate="${c}" inputmode="decimal" placeholder="вручную" value="${man ? String(r.manual[c]).replace('.', ',') : ''}"
+        style="width:96px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);text-align:right"></div>`;
+  }).join('');
+  return `<div class="card"><b>Основная валюта</b>
+      <p class="sub">В ней показываются «Можно тратить», «Всего», цели и отчёты. У каждого счёта может быть своя валюта — её выбирают в карточке счёта.</p>
+      <label class="field" style="background:var(--bg)"><span>Валюта</span>${curSelect('main-cur', main)}</label></div>
+    <div class="h2">Курсы к ${main}</div>
+    <div class="list">${rows}</div>
+    <button class="ghost wide" data-act="rates">Обновить курсы сейчас</button>
+    <p class="note">Курсы берутся с сайта Национального банка Польши (NBP) и обновляются сами, когда есть интернет. Без интернета используется последний сохранённый курс.
+      Если хотите считать по своему курсу (например, по курсу обменника), впишите его в поле справа. Чтобы снова брать курс NBP — очистите поле.</p>`;
+}
+function setMainCurrency(cur) {
+  const old = S.currency;
+  if (cur === old) return;
+  if (!confirm(`Сделать ${cur} основной валютой? Итоги, цели и отчёты будут показываться в ${cur}. Суммы на счетах не изменятся.`)) { render(); return; }
+  const nbp = S.rates.nbp, pln = c => c === 'PLN' ? 1 : nbp[c];
+  const k = pln(old) > 0 && pln(cur) > 0 ? pln(old) / pln(cur) : null;
+  if (k) S.goals.forEach(g => { g.target = Math.round((g.target || 0) * k); });   // суммы целей — в новую валюту
+  S.rates.manual = {};   // ручные курсы были к старой валюте
+  S.currency = cur;
+  save(); render(); toast('Основная валюта: ' + cur);
+}
+
 function vBackup() {
   return `<div class="card"><b>Сохранить копию</b><p class="sub">Создаёт файл со всеми вашими записями. На iPhone выберите «Сохранить в Файлы» → iCloud Drive.</p>
     <button class="btn" data-act="export">Сохранить копию</button>
@@ -585,6 +688,19 @@ function vHelp() {
     <p>Как откладывать на цель: делайте <b>перевод</b> на её копилку. С карты, если в банке открыт отдельный счёт; из наличных, если копите наличными.</p>
     <p>Когда купили то, на что копили: переведите деньги из копилки на карту, запишите покупку как обычный расход, а цель можно удалить.</p>`)}
 
+  ${s('💱', 'Валюты и обмен', `
+    <p>У каждого счёта своя валюта. Например, можно завести счёт «Заначка — евро» с валютой EUR и типом «Накопления».</p>
+    <ul>
+      <li><b>Новый валютный счёт:</b> Ещё → Счета → «+ Добавить счёт» → выберите «Валюта».</li>
+      <li><b>Основная валюта</b> (Ещё → Валюта и курсы) — в ней показываются «Можно тратить», «Всего», цели и отчёты. Суммы на валютных счетах пересчитываются в неё по курсу, рядом со счётом видно «≈ сколько это».</li>
+      <li><b>Курсы</b> берутся с сайта Национального банка Польши и обновляются сами, когда есть интернет. Можно вписать свой курс вручную.</li>
+    </ul>
+    <p><b>Обмен валюты</b> — это перевод между счетами в разных валютах. Нажмите «+» → <b>Перевод</b>, выберите «Откуда» и «Куда». Появятся два поля: <b>«Отдал»</b> и <b>«Получил»</b>.</p>
+    <div class="ex"><b>Купил 100 € за 440 zł:</b> Перевод с «Наличные» на «Заначка — евро»: отдал 440, получил 100.</div>
+    <p>Если поле «Получил» оставить пустым, программа посчитает его по текущему курсу.</p>
+    <p><b>Расход в валюте</b> (например, в поездке) записывайте с валютного счёта — в отчётах он посчитается в основной валюте.</p>
+    <p>Так как курс меняется, «Всего» и цели с валютными счетами немного «плавают» день ото дня. Это нормально.</p>`)}
+
   ${s('📊', 'Отчёты', `
     <p>Внизу <b>Отчёты</b>. Вверху переключатель <b>Месяц / Год</b>, стрелками ‹ › листаются периоды.</p>
     <ul>
@@ -642,6 +758,11 @@ function accSelect(id, sel) {
   return `<select id="${id}">${['card', 'cash', 'savings'].map(g => `<optgroup label="${GROUPS[g]}">${opts(g)}</optgroup>`).join('')}</select>`;
 }
 
+function curSelect(id, sel) {
+  const list = CURRENCIES.includes(sel) ? CURRENCIES : [sel, ...CURRENCIES];
+  return `<select id="${id}">${list.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${c} (${curSymbol(c)})</option>`).join('')}</select>`;
+}
+
 /* Операция или автоплатёж (isRec = true) */
 function openTx(id, isRec) {
   const store = isRec ? S.recurring : S.tx;
@@ -655,6 +776,7 @@ function openTx(id, isRec) {
     t.amount = parseAmt(sh.querySelector('#f-amount').value);
     t.account = sh.querySelector('#f-acc').value;
     const to = sh.querySelector('#f-to'); if (to) t.to = to.value;
+    const at = sh.querySelector('#f-amount-to'); if (at) t.amountTo = parseAmt(at.value) || null;
     t.note = sh.querySelector('#f-note').value.trim();
     if (isRec) { t.day = Math.min(31, Math.max(1, +sh.querySelector('#f-day').value || 1)); t.next = sh.querySelector('#f-next').value || firstDate(t.day); t.active = sh.querySelector('#f-active').checked; }
     else t.date = sh.querySelector('#f-date').value || today();
@@ -663,13 +785,22 @@ function openTx(id, isRec) {
   const draw = () => {
     if (t.type === 'transfer' && (!t.to || t.to === t.account)) t.to = activeAccounts().find(a => a.id !== t.account)?.id;
     const cats = S.categories.filter(c => c.kind === t.type);
+    const c1 = curOf(t.account), c2 = t.type === 'transfer' ? curOf(t.to) : c1, fx = c1 !== c2;
+    // примерная сумма «получено» по текущему курсу
+    const r1 = rate(c1), r2 = rate(c2);
+    const est = fx && t.amount > 0 && r1 && r2 ? Math.round(t.amount * r1 / r2) : 0;
     const sh = modal(`${head(ex ? (isRec ? 'Автоплатёж' : 'Изменить') : (isRec ? 'Новый автоплатёж' : 'Новая операция'))}
       <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${t.type === k ? 'on' : ''}">${TYPES[k]}</button>`).join('')}</div>
-      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00 zł" value="${amtInput(t.amount)}">
+      ${fx ? '<div class="label">Отдал</div>' : ''}
+      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00 ${curSymbol(c1)}" value="${amtInput(t.amount)}">
       ${t.type !== 'transfer' ? `<div class="label">${t.type === 'income' ? 'Откуда доход' : 'Категория'}</div>
         <div class="chips">${cats.map(c => `<button data-cat="${c.id}" class="chip ${t.category === c.id ? 'on' : ''}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>` : ''}
       <label class="field"><span>${t.type === 'income' ? 'На какой счёт' : t.type === 'transfer' ? 'Откуда' : 'С какого счёта'}</span>${accSelect('f-acc', t.account)}</label>
       ${t.type === 'transfer' ? `<label class="field"><span>Куда</span>${accSelect('f-to', t.to)}</label>` : ''}
+      ${fx ? `<div class="label">Получил</div>
+        <input class="amount" id="f-amount-to" inputmode="decimal" autocomplete="off" placeholder="${est ? amtInput(est) : '0,00'} ${curSymbol(c2)}" value="${amtInput(t.amountTo)}">
+        <p class="note">Обмен валюты: впишите, сколько отдали и сколько получили.${r1 && r2 ? ` Курс сейчас: 1 ${curSymbol(c2)} ≈ ${money(Math.round(100 * r2 / r1), c1)}.` : ''}
+        ${est ? ' Если оставить поле пустым, программа посчитает по этому курсу.' : ''}</p>` : ''}
       ${isRec ? `<label class="field"><span>Число месяца</span><input type="number" id="f-day" min="1" max="31" value="${t.day}"></label>
         <label class="field"><span>Следующий раз</span><input type="date" id="f-next" value="${t.next}"></label>
         <label class="field"><span>Включён</span><input type="checkbox" id="f-active" ${t.active ? 'checked' : ''}></label>`
@@ -683,11 +814,25 @@ function openTx(id, isRec) {
       t.category = b.dataset.cat;
       sh.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b));
     });
+    // при смене счёта может смениться валюта — перерисовать окно
+    ['#f-acc', '#f-to'].forEach(s => { const el = sh.querySelector(s); if (el) el.onchange = () => { grab(sh); draw(); }; });
+    const fa = sh.querySelector('#f-amount');
+    if (fx && r1 && r2) fa.oninput = () => {   // подсказка «≈ сколько получите» меняется по мере ввода
+      const v = parseAmt(fa.value);
+      sh.querySelector('#f-amount-to').placeholder = `${v > 0 ? amtInput(Math.round(v * r1 / r2)) : '0,00'} ${curSymbol(c2)}`;
+    };
     sh.querySelector('[data-save]').onclick = () => {
       grab(sh);
       if (!(t.amount > 0)) return toast('Введите сумму');
       if (t.type !== 'transfer' && !t.category) return toast('Выберите категорию');
       if (t.type === 'transfer' && t.to === t.account) return toast('Счета «откуда» и «куда» должны быть разными');
+      const fx2 = t.type === 'transfer' && curOf(t.account) !== curOf(t.to);
+      if (fx2 && !(t.amountTo > 0)) {
+        const a1 = rate(curOf(t.account)), a2 = rate(curOf(t.to));
+        if (!(a1 && a2)) return toast('Впишите, сколько получили');
+        t.amountTo = Math.round(t.amount * a1 / a2);
+      }
+      if (!fx2) t.amountTo = null;
       if (t.type !== 'transfer') t.to = null; else t.category = null;
       if (ex) Object.assign(ex, t);
       else store.push({ ...t, id: uid(), created: Date.now() });
@@ -712,12 +857,12 @@ function openSpend() {
     <span class="grow"><div class="t">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</span><span class="amt ${cls}">${amt}</span></div>`;
   const sh = modal(`<div class="sheet-head"><span></span><b>Можно тратить</b><button class="link strong" data-x>Закрыть</button></div>
     <div class="h2">Деньги на картах и наличными</div>
-    <div class="list">${sp.accs.map(a => row(esc(a.icon), esc(a.name), '', money(sp.b[a.id]))).join('') || row('', 'Нет счетов', '', '')}
+    <div class="list">${sp.accs.map(a => row(esc(a.icon), esc(a.name), accCur(a) !== S.currency ? '≈ ' + money(conv(sp.b[a.id] || 0, accCur(a))) : '', money(sp.b[a.id], accCur(a)))).join('') || row('', 'Нет счетов', '', '')}
       ${row('', '<b>Итого</b>', '', `<b>${money(sp.have)}</b>`)}</div>
     <div class="h2">Ещё будет списано в этом месяце</div>
     <div class="list">${sp.upcoming.map(r => row('🔁',
       r.type === 'transfer' ? `${esc(accName(r.to))}` : esc(catById(r.category)?.name || ''),
-      `${shortDate(r.next)} · ${esc(accName(r.account))}`, '−' + money(r.amount))).join('') || row('', 'Ничего не запланировано', '', '')}
+      `${shortDate(r.next)} · ${esc(accName(r.account))}`, '−' + money(r.amount, curOf(r.account)))).join('') || row('', 'Ничего не запланировано', '', '')}
       ${sp.upcoming.length ? row('', '<b>Итого</b>', '', `<b>−${money(sp.planned)}</b>`) : ''}</div>
     <div class="card row"><b class="grow">Можно тратить</b><b class="${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</b></div>
     <p class="note">Накопительные счета сюда не входят. Чтобы заранее учитывать регулярные траты — аренду, интернет, телефон, — добавьте их в автоплатежи.
@@ -728,12 +873,13 @@ function openSpend() {
 
 function openAccount(id) {
   const ex = id ? accById(id) : null;
-  const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false };
+  const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false, currency: S.currency };
   const used = ex ? S.tx.some(t => t.account === id || t.to === id) || S.recurring.some(r => r.account === id || r.to === id) : false;
   const sh = modal(`${head(ex ? 'Счёт' : 'Новый счёт')}
     <label class="field"><span>Название</span><input id="a-name" value="${esc(a.name)}" placeholder="например, новая карта"></label>
     <label class="field"><span>Значок</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
     <label class="field"><span>Тип</span><select id="a-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${a.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label class="field"><span>Валюта</span>${curSelect('a-cur', accCur(a))}</label>
     <label class="field"><span>Начальный остаток</span><input id="a-start" inputmode="decimal" value="${amtInput(a.start)}" placeholder="0,00"></label>
     <p class="note">Начальный остаток — сколько денег было на счёте до первой записанной операции.</p>
     <label class="field" id="a-ex-row" ${a.group === 'savings' ? 'hidden' : ''}><span>Не учитывать в «Можно тратить»</span><input type="checkbox" id="a-ex" ${a.excludeSpend ? 'checked' : ''}></label>
@@ -745,7 +891,10 @@ function openAccount(id) {
     if (!name) return toast('Введите название');
     const start = parseAmt(sh.querySelector('#a-start').value);
     if (isNaN(start)) return toast('Проверьте сумму остатка');
-    Object.assign(a, { name, icon: sh.querySelector('#a-icon').value.trim() || '💳', group: sh.querySelector('#a-group').value, start,
+    const currency = sh.querySelector('#a-cur').value;
+    if (ex && used && currency !== accCur(ex) &&
+      !confirm(`Сменить валюту счёта на ${currency}? Суммы уже записанных операций останутся теми же числами, но будут считаться в ${currency}. Обычно это нужно, только если валюту выбрали по ошибке.`)) return;
+    Object.assign(a, { name, currency, icon: sh.querySelector('#a-icon').value.trim() || '💳', group: sh.querySelector('#a-group').value, start,
       archived: !!sh.querySelector('#a-arch')?.checked, excludeSpend: !!sh.querySelector('#a-ex').checked });
     if (ex) Object.assign(ex, a); else S.accounts.push({ ...a, id: uid() });
     save(); closeModal(); render(); toast('Сохранено');
@@ -789,7 +938,7 @@ function openGoal(id) {
   const sh = modal(`${head(ex ? 'Цель' : 'Новая цель')}
     <label class="field"><span>Название</span><input id="g-name" value="${esc(g.name)}" placeholder="например, Новый компьютер"></label>
     <label class="field"><span>Значок</span><input id="g-icon" value="${esc(g.icon)}" maxlength="4"></label>
-    <label class="field"><span>Нужная сумма</span><input id="g-target" inputmode="decimal" value="${amtInput(g.target)}" placeholder="0,00"></label>
+    <label class="field"><span>Нужная сумма, ${curSymbol(S.currency)}</span><input id="g-target" inputmode="decimal" value="${amtInput(g.target)}" placeholder="0,00"></label>
     ${!ex ? `<div class="checks"><label><input type="checkbox" id="g-new" checked><span>Создать для цели отдельный счёт-копилку</span></label></div>
       <p class="note">Копилка — это счёт в программе, куда вы будете «переводить» отложенные на цель деньги. Если деньги на цель лежат на уже существующем счёте, снимите галочку и отметьте этот счёт ниже.</p>` : ''}
     <div class="label">Какие счета входят в цель</div>
@@ -839,9 +988,8 @@ $('#importFile').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.accounts) || !Array.isArray(d.tx)) throw new Error('это не файл копии');
     if (!confirm(`В файле ${d.tx.length} операций. Заменить ими текущие данные?`)) return;
-    S = d;
-    for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
-    save(); applyRecurring(); ui.sub = null; ui.tab = 'home'; render(); toast('Данные загружены');
+    S = d; fixData();
+    save(); applyRecurring(); fetchRates(); ui.sub = null; ui.tab = 'home'; render(); toast('Данные загружены');
   } catch (err) { alert('Не получилось загрузить файл: ' + err.message); }
 };
 function wipe() {
@@ -869,6 +1017,7 @@ const ACT = {
   back: () => { ui.sub = null; render(); },
   goto: el => { ui.tab = el.dataset.tab; ui.sub = el.dataset.sub || null; render(); scrollTo(0, 0); },
   spend: openSpend,
+  rates: () => fetchRates(true),
   acc: el => openAccount(el.dataset.id),
   cat: el => openCategory(el.dataset.id, el.dataset.kind),
   goal: el => openGoal(el.dataset.id),
@@ -877,6 +1026,17 @@ const ACT = {
   import: () => $('#importFile').click(),
   wipe,
 };
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.closest('#modal')) return;
+  if (el.id === 'main-cur') setMainCurrency(el.value);
+  else if (el.dataset.rate) {
+    const v = parseFloat(el.value.replace(/\s/g, '').replace(',', '.'));
+    if (el.value.trim() && !(v > 0)) { toast('Проверьте курс'); return; }
+    if (v > 0) S.rates.manual[el.dataset.rate] = v; else delete S.rates.manual[el.dataset.rate];
+    save(); render(); toast('Курс сохранён');
+  }
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (el && !el.closest('#modal')) ACT[el.dataset.act]?.(el);
@@ -888,6 +1048,7 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 applyRecurring();
 render();
+fetchRates();
 </script>
 </body>
 </html>
