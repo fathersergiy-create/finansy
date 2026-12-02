@@ -116,6 +116,10 @@ nav .plus{width:52px;height:52px;min-width:52px;border-radius:26px;background:va
 .checks label:first-child{border-top:0}
 .checks input{width:20px;height:20px}
 .note{font-size:13px;color:var(--muted);margin:4px 4px 12px}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-height:188px;overflow-y:auto;background:var(--card);
+  border-radius:12px;padding:8px;margin:-2px 0 10px}
+.icons button{font-size:22px;height:40px;border-radius:8px;display:grid;place-items:center;text-align:center}
+.icons button.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
 .help details{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:var(--shadow)}
 .help summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:600;display:flex;align-items:center;gap:10px}
 .help summary::-webkit-details-marker{display:none}
@@ -718,7 +722,7 @@ function vHelp() {
   ${s('🏷️', 'Счета и категории', `
     <ul>
       <li><b>Добавить</b> счёт или категорию — в «Ещё», кнопкой «+ Добавить».</li>
-      <li><b>Переименовать</b> или поменять значок — нажмите на него. Значок — любой эмодзи с клавиатуры iPhone.</li>
+      <li><b>Переименовать</b> или поменять значок — нажмите на него. Значок выбирается нажатием из набора под полем «Значок». Можно и вписать свой — любой символ или эмодзи с клавиатуры.</li>
       <li>Счёт или категорию, по которым уже есть записи, удалить нельзя, чтобы не испортить историю. Счёт можно <b>скрыть</b>, категорию — переименовать.</li>
     </ul>`)}
 
@@ -756,6 +760,27 @@ function accSelect(id, sel) {
   const opts = g => S.accounts.filter(a => a.group === g && (!a.archived || a.id === sel))
     .map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
   return `<select id="${id}">${['card', 'cash', 'savings'].map(g => `<optgroup label="${GROUPS[g]}">${opts(g)}</optgroup>`).join('')}</select>`;
+}
+
+/* Набор значков: нажал — значок подставился в поле */
+const ICONS = ['💳', '💵', '💶', '💷', '💴', '€', '$', 'zł', '₴', '£', '🪙', '💰', '🏦', '🐷', '🛟', '💎',
+  '🛒', '🍞', '🥛', '🥩', '🍎', '🍫', '🍰', '🍬', '☕', '🍕', '🍽️', '🍺', '🏠', '💡', '💧', '🔥',
+  '📱', '🌐', '📺', '🧾', '🚌', '🚗', '⛽', '🚕', '✈️', '🏖️', '💊', '🏥', '🦷', '👓', '👕', '👟',
+  '🧸', '🎒', '📚', '🎓', '👶', '🎬', '🎮', '⚽', '🏋️', '🎁', '❤️', '🙏', '⛪', '🐶', '🐱', '💇',
+  '🧴', '🧹', '🔧', '🛠️', '💻', '🖥️', '📦', '💼', '➕', '🎯', '🚲', '🌿', '🎉', '🎨', '🎵', '🏡'];
+function iconPicker(inputId, sel) {
+  return `<div class="icons" data-for="${inputId}">${ICONS.map(i => `<button type="button" data-icon="${i}" class="${i === sel ? 'on' : ''}"
+    style="${i.length > 1 && !/\p{Extended_Pictographic}/u.test(i) ? 'font-size:16px;font-weight:600' : ''}">${i}</button>`).join('')}</div>`;
+}
+function bindIcons(sh) {
+  sh.querySelectorAll('.icons').forEach(box => {
+    const inp = sh.querySelector('#' + box.dataset.for);
+    box.querySelectorAll('[data-icon]').forEach(b => b.onclick = () => {
+      inp.value = b.dataset.icon;
+      box.querySelectorAll('.on').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
 }
 
 function curSelect(id, sel) {
@@ -878,6 +903,7 @@ function openAccount(id) {
   const sh = modal(`${head(ex ? 'Счёт' : 'Новый счёт')}
     <label class="field"><span>Название</span><input id="a-name" value="${esc(a.name)}" placeholder="например, новая карта"></label>
     <label class="field"><span>Значок</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
+    ${iconPicker('a-icon', a.icon)}
     <label class="field"><span>Тип</span><select id="a-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${a.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="field"><span>Валюта</span>${curSelect('a-cur', accCur(a))}</label>
     <label class="field"><span>Начальный остаток</span><input id="a-start" inputmode="decimal" value="${amtInput(a.start)}" placeholder="0,00"></label>
@@ -885,6 +911,7 @@ function openAccount(id) {
     <label class="field" id="a-ex-row" ${a.group === 'savings' ? 'hidden' : ''}><span>Не учитывать в «Можно тратить»</span><input type="checkbox" id="a-ex" ${a.excludeSpend ? 'checked' : ''}></label>
     ${ex ? `<label class="field"><span>Скрыть счёт</span><input type="checkbox" id="a-arch" ${a.archived ? 'checked' : ''}></label>
       <button class="danger wide" data-del>Удалить счёт</button>` : ''}`);
+  bindIcons(sh);
   sh.querySelector('#a-group').onchange = e => { sh.querySelector('#a-ex-row').hidden = e.target.value === 'savings'; };
   sh.querySelector('[data-save]').onclick = () => {
     const name = sh.querySelector('#a-name').value.trim();
@@ -916,7 +943,9 @@ function openCategory(id, kind) {
   const sh = modal(`${head(ex ? 'Категория' : c.kind === 'income' ? 'Новый источник дохода' : 'Новая категория расходов')}
     <label class="field"><span>Название</span><input id="c-name" value="${esc(c.name)}" placeholder="например, Спорт"></label>
     <label class="field"><span>Значок</span><input id="c-icon" value="${esc(c.icon)}" maxlength="4"></label>
+    ${iconPicker('c-icon', c.icon)}
     ${ex ? `<button class="danger wide" data-del>Удалить категорию</button>` : ''}`);
+  bindIcons(sh);
   sh.querySelector('[data-save]').onclick = () => {
     const name = sh.querySelector('#c-name').value.trim();
     if (!name) return toast('Введите название');
@@ -938,6 +967,7 @@ function openGoal(id) {
   const sh = modal(`${head(ex ? 'Цель' : 'Новая цель')}
     <label class="field"><span>Название</span><input id="g-name" value="${esc(g.name)}" placeholder="например, Новый компьютер"></label>
     <label class="field"><span>Значок</span><input id="g-icon" value="${esc(g.icon)}" maxlength="4"></label>
+    ${iconPicker('g-icon', g.icon)}
     <label class="field"><span>Нужная сумма, ${curSymbol(S.currency)}</span><input id="g-target" inputmode="decimal" value="${amtInput(g.target)}" placeholder="0,00"></label>
     ${!ex ? `<div class="checks"><label><input type="checkbox" id="g-new" checked><span>Создать для цели отдельный счёт-копилку</span></label></div>
       <p class="note">Копилка — это счёт в программе, куда вы будете «переводить» отложенные на цель деньги. Если деньги на цель лежат на уже существующем счёте, снимите галочку и отметьте этот счёт ниже.</p>` : ''}
@@ -945,6 +975,7 @@ function openGoal(id) {
     <div class="checks">${S.accounts.filter(a => !a.archived || g.accounts.includes(a.id)).map(a =>
       `<label><input type="checkbox" value="${a.id}" class="g-acc" ${g.accounts.includes(a.id) ? 'checked' : ''}><span>${esc(a.icon)} ${esc(a.name)}</span></label>`).join('')}</div>
     ${ex ? `<button class="danger wide" data-del>Удалить цель</button><p class="note">Счета при этом не удаляются.</p>` : ''}`);
+  bindIcons(sh);
   sh.querySelector('[data-save]').onclick = () => {
     const name = sh.querySelector('#g-name').value.trim();
     if (!name) return toast('Введите название');
