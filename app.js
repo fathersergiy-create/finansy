@@ -1,0 +1,842 @@
+'use strict';
+/* =====================================================================
+   Мои финансы — личный учёт. Все данные хранятся только на этом
+   устройстве (localStorage). Суммы хранятся в грошах/центах (целые числа).
+   Все надписи — в i18n.js (русский, украинский, английский, польский).
+   ===================================================================== */
+const KEY = 'my-finance-v1';
+const $ = s => document.querySelector(s);
+const p2 = n => String(n).padStart(2, '0');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- язык ---------- */
+let L = I18N.ru;
+const t = (k, ...a) => { const v = L[k] ?? I18N.ru[k]; return typeof v === 'function' ? v(...a) : (v ?? k); };
+const LOC = () => L.locale;
+function detectLang() {
+  for (const l of navigator.languages || [navigator.language || '']) {
+    const c = String(l).slice(0, 2).toLowerCase();
+    if (I18N[c]) return c;
+    if (c === 'be') return 'ru';
+  }
+  return 'en';
+}
+function applyLang(lang) {
+  L = I18N[lang] || I18N.ru;
+  for (const k in fmts) delete fmts[k];
+  document.documentElement.lang = lang;
+}
+
+/* ---------- валюты ---------- */
+const CURRENCIES = ['PLN', 'UAH', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'SEK', 'NOK', 'DKK', 'HUF', 'RON', 'CAD'];
+const fmts = {};
+function money(c, cur) {
+  cur = cur || S.currency || 'PLN';
+  if (!fmts[cur]) {
+    try { fmts[cur] = new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', useGrouping: 'always' }); }
+    catch (e) { fmts[cur] = new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur }); }
+  }
+  return fmts[cur].format((c || 0) / 100);
+}
+const curSymbol = cur => money(0, cur).replace(/[\d\s,.  ]/g, '') || cur;
+const accCur = a => (a && a.currency) || S.currency;
+const curOf = id => accCur(accById(id));
+/* Курс: сколько основной валюты стоит 1 единица cur. null — курс неизвестен */
+function rate(cur) {
+  const main = S.currency;
+  if (!cur || cur === main) return 1;
+  const man = S.rates?.manual?.[cur];
+  if (man > 0) return man;
+  const nbp = S.rates?.nbp || {};
+  const pln = c => c === 'PLN' ? 1 : nbp[c];
+  const a = pln(cur), b = pln(main);
+  return a > 0 && b > 0 ? a / b : null;
+}
+/* Перевести сумму из валюты cur в основную */
+const conv = (c, cur) => { const r = rate(cur); return r == null ? 0 : Math.round((c || 0) * r); };
+const missingRates = () => [...new Set(S.accounts.filter(a => !a.archived).map(accCur))].filter(c => rate(c) == null);
+async function fetchRates(force) {
+  const r = S.rates || (S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 });
+  if (!force && Date.now() - (r.fetched || 0) < 6 * 3600e3) return;
+  try {
+    const res = await fetch('https://api.nbp.pl/api/exchangerates/tables/A/?format=json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    const nbp = {}; j[0].rates.forEach(x => nbp[x.code] = x.mid);
+    r.nbp = nbp; r.date = j[0].effectiveDate; r.fetched = Date.now();
+    save(); render();
+    if (force) toast(t('ratesUpdated'));
+  } catch (e) { if (force) toast(t('ratesFail')); }
+}
+
+/* ---------- даты ---------- */
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function today() { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+const thisMonth = () => today().slice(0, 7);
+const toDate = ds => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+function shiftMonth(ym, d) { let [y, m] = ym.split('-').map(Number); m += d; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${p2(m)}`; }
+const monthName = (m, y = 2000) => cap(new Date(y, m - 1, 1).toLocaleDateString(LOC(), { month: 'long' }));
+const monthShort = m => cap(new Date(2000, m - 1, 1).toLocaleDateString(LOC(), { month: 'short' }));
+function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return `${monthName(m, y)} ${y}`; }
+function periodLabel(p) { return p.length === 4 ? t('yearLabel', p) : monthLabel(p); }
+const dayLabel = ds => toDate(ds).toLocaleDateString(LOC(), { day: 'numeric', month: 'long', weekday: 'short' });
+const shortDate = ds => toDate(ds).toLocaleDateString(LOC(), { day: 'numeric', month: 'short' });
+function dateFor(y, m, day) { const last = new Date(y, m, 0).getDate(); return `${y}-${p2(m)}-${p2(Math.min(day, last))}`; }
+function nextDate(cur, day) { let [y, m] = cur.split('-').map(Number); m++; if (m > 12) { m = 1; y++; } return dateFor(y, m, day); }
+function firstDate(day) { const td = today(); const [y, m] = td.split('-').map(Number); const c = dateFor(y, m, day); return c >= td ? c : nextDate(c, day); }
+
+/* ---------- суммы в полях ввода ---------- */
+function parseAmt(s) {
+  s = String(s || '').replace(/\s/g, '').replace(/[^\d,.\-]/g, '');
+  if (s.includes(',') && s.includes('.')) s = s.replace(/,/g, '');   // 1,234.56
+  s = s.replace(',', '.');
+  if (!s) return 0;
+  const n = parseFloat(s);
+  return isFinite(n) ? Math.round(n * 100) : NaN;
+}
+const amtInput = c => c ? (c / 100).toFixed(2).replace('.', L.dec) : '';
+const zero = () => '0' + L.dec + '00';
+
+/* ---------- данные по умолчанию ---------- */
+function defaults(lang) {
+  const d = (I18N[lang] || I18N.ru).def;
+  const acc = (id, group, icon) => ({ id, name: d[id], group, icon, start: 0, archived: false, currency: 'PLN' });
+  const cat = (id, kind, icon) => ({ id, name: d[id], kind, icon });
+  return {
+    v: 1,
+    lang,
+    currency: 'PLN',
+    rates: { nbp: {}, manual: {}, date: null, fetched: 0 },
+    accounts: [acc('card', 'card', '💳'), acc('cash', 'cash', '💵'), acc('cushion', 'savings', '🛟')],
+    categories: [
+      cat('food', 'expense', '🛒'), cat('home', 'expense', '🏠'), cat('net', 'expense', '📱'), cat('transport', 'expense', '🚌'),
+      cat('med', 'expense', '💊'), cat('clothes', 'expense', '👕'), cat('kids', 'expense', '🧸'), cat('cafe', 'expense', '☕'),
+      cat('fun', 'expense', '🎬'), cat('gifts', 'expense', '🎁'), cat('charity', 'expense', '❤️'), cat('other', 'expense', '📦'),
+      cat('salary', 'income', '💼'), cat('side', 'income', '🛠️'), cat('inc_other', 'income', '➕'),
+    ],
+    goals: [{ id: 'g_cushion', name: d.cushion, icon: '🛟', target: 0, accounts: ['cushion'] }],
+    tx: [],
+    recurring: [],
+    lastBackup: null,
+    lastAccount: 'card',
+  };
+}
+
+let S;
+function load() {
+  let j = null;
+  try { j = localStorage.getItem(KEY); } catch (e) { }
+  try { S = j ? JSON.parse(j) : null; } catch (e) { S = null; }
+  if (!S) S = defaults(detectLang());
+  fixData();
+}
+/* Дополнить данные из старых версий программы */
+function fixData() {
+  for (const k of ['accounts', 'categories', 'goals', 'tx', 'recurring']) if (!Array.isArray(S[k])) S[k] = [];
+  if (!S.lang || !I18N[S.lang]) S.lang = 'ru';   // данные из версии до переводов были на русском
+  if (!S.currency) S.currency = 'PLN';
+  if (!S.rates) S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 };
+  if (!S.rates.manual) S.rates.manual = {};
+  if (!S.rates.nbp) S.rates.nbp = {};
+  S.accounts.forEach(a => { if (!a.currency) a.currency = S.currency; });
+  applyLang(S.lang);
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { alert(t('saveFail', e.message)); }
+}
+
+/* ---------- расчёты ---------- */
+const accById = id => S.accounts.find(a => a.id === id);
+const catById = id => S.categories.find(c => c.id === id);
+const accName = id => accById(id)?.name || t('deletedAcc');
+const activeAccounts = () => S.accounts.filter(a => !a.archived);
+const GROUP_IDS = ['card', 'cash', 'savings'];
+function balances() {
+  const b = {};
+  S.accounts.forEach(a => b[a.id] = a.start || 0);
+  const add = (id, v) => { b[id] = (b[id] || 0) + v; };
+  for (const x of S.tx) {
+    if (x.type === 'income') add(x.account, x.amount);
+    else if (x.type === 'expense') add(x.account, -x.amount);
+    else { add(x.account, -x.amount); add(x.to, toAmt(x)); }
+  }
+  return b;
+}
+/* Сколько пришло на счёт «куда» при переводе (в его валюте) */
+const toAmt = x => x.amountTo != null && curOf(x.account) !== curOf(x.to) ? x.amountTo : x.amount;
+/* Сумма операции в основной валюте */
+const txMain = x => conv(x.amount, curOf(x.account));
+/* Сумма по списку счетов в основной валюте */
+const sumMain = (accs, b) => accs.reduce((s, a) => s + conv(b[a.id] || 0, accCur(a)), 0);
+const isSavings = id => accById(id)?.group === 'savings';
+/* Счета, деньги на которых считаются свободными для трат */
+const isSpendable = a => a && !a.archived && a.group !== 'savings' && !a.excludeSpend;
+function endOfMonth() { const td = today(); const [y, m] = td.split('-').map(Number); return dateFor(y, m, 31); }
+/* «Можно тратить» = деньги на картах и в наличных минус автоплатежи, которые ещё будут в этом месяце */
+function spendInfo() {
+  const b = balances(), td = today(), eom = endOfMonth();
+  const accs = S.accounts.filter(isSpendable);
+  const have = sumMain(accs, b);
+  const upcoming = S.recurring.filter(r => r.active && r.next > td && r.next <= eom && isSpendable(accById(r.account)) &&
+    (r.type === 'expense' || (r.type === 'transfer' && !isSpendable(accById(r.to)))))
+    .sort((a, c) => a.next.localeCompare(c.next));
+  const planned = upcoming.reduce((s, r) => s + txMain(r), 0);
+  const free = have - planned;
+  const daysLeft = +eom.slice(8) - +td.slice(8) + 1;
+  return { b, accs, have, upcoming, planned, free, daysLeft, perDay: Math.floor(free / daysLeft) };
+}
+function periodStats(prefix) {
+  let inc = 0, exp = 0, saved = 0;
+  for (const x of S.tx) {
+    if (!x.date.startsWith(prefix)) continue;
+    const v = txMain(x);
+    if (x.type === 'income') { inc += v; if (isSavings(x.account)) saved += v; }
+    else if (x.type === 'expense') { exp += v; if (isSavings(x.account)) saved -= v; }
+    else { if (isSavings(x.to)) saved += conv(toAmt(x), curOf(x.to)); if (isSavings(x.account)) saved -= v; }
+  }
+  return { inc, exp, saved };
+}
+function byCategory(prefix, kind) {
+  const m = {};
+  for (const x of S.tx) if (x.type === kind && x.date.startsWith(prefix)) m[x.category] = (m[x.category] || 0) + txMain(x);
+  return Object.entries(m).map(([id, v]) => ({ id, v, c: catById(id) })).sort((a, b) => b.v - a.v);
+}
+const sortTx = list => list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+
+/* ---------- регулярные операции (автопереводы) ---------- */
+function applyRecurring() {
+  const td = today(); let n = 0;
+  for (const r of S.recurring) {
+    if (!r.active) continue;
+    let guard = 0;
+    while (r.next && r.next <= td && guard++ < 60) {
+      S.tx.push({ id: uid(), type: r.type, amount: r.amount, amountTo: r.amountTo ?? null, account: r.account, to: r.to || null,
+        category: r.category || null, date: r.next, note: r.note || '', rec: r.id, created: Date.now() });
+      n++;
+      r.next = nextDate(r.next, r.day);
+    }
+  }
+  if (n) { save(); setTimeout(() => toast(t('autoAdded', n)), 300); }
+}
+
+/* ---------- интерфейс ---------- */
+const ui = { tab: 'home', sub: null, month: thisMonth(), rep: 'month', repMonth: thisMonth(), repYear: +today().slice(0, 4), filter: null };
+const SUBTITLE_KEYS = { accounts: 'mAccounts', categories: 'mCategories', goals: 'mGoals', recurring: 'mRecurring',
+  backup: 'mBackup', help: 'mHelp', currency: 'mCurrency', lang: 'mLang' };
+
+function render() {
+  const titles = { home: t('appTitle'), ops: t('tabOps'), reports: t('tabReports'), more: t('tabMore') };
+  $('#title').textContent = ui.tab === 'more' && ui.sub ? t(SUBTITLE_KEYS[ui.sub]) : titles[ui.tab];
+  $('#tabs').innerHTML = `
+    <button data-act="tab" data-v="home"><span>🏠</span>${t('tabHome')}</button>
+    <button data-act="tab" data-v="ops"><span>📋</span>${t('tabOps')}</button>
+    <button class="plus" data-act="add" aria-label="${t('addOp')}">+</button>
+    <button data-act="tab" data-v="reports"><span>📊</span>${t('tabReports')}</button>
+    <button data-act="tab" data-v="more"><span>⚙️</span>${t('tabMore')}</button>`;
+  document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === ui.tab));
+  const v = { home: vHome, ops: vOps, reports: vReports, more: vMore }[ui.tab];
+  $('#view').innerHTML = v();
+}
+
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function txRow(x, showDate) {
+  let icon, title, sub, amt, cls = '';
+  const note = x.note ? ' · ' + esc(x.note) : '';
+  if (x.type === 'transfer') {
+    const c1 = curOf(x.account), c2 = curOf(x.to);
+    icon = c1 !== c2 ? '💱' : '🔁'; title = c1 !== c2 ? t('exchange') : t('transfer'); sub = `${esc(accName(x.account))} → ${esc(accName(x.to))}`;
+    amt = c1 !== c2 ? `<div style="text-align:right">−${money(x.amount, c1)}<div class="pos">+${money(toAmt(x), c2)}</div></div>` : money(x.amount, c1);
+  } else {
+    const c = catById(x.category);
+    icon = c?.icon || '❔'; title = esc(c?.name || t('noCategory')); sub = esc(accName(x.account));
+    amt = (x.type === 'income' ? '+' : '−') + money(x.amount, curOf(x.account)); cls = x.type === 'income' ? 'pos' : '';
+  }
+  const d = showDate ? shortDate(x.date) + ' · ' : '';
+  return `<button class="item" data-act="tx" data-id="${x.id}"><span class="ico">${icon}</span>
+    <span class="grow"><div class="t">${title}</div><div class="sub t">${d}${sub}${note}</div></span>
+    <span class="amt ${cls}">${amt}</span></button>`;
+}
+
+function goalCard(g, b) {
+  const have = sumMain(g.accounts.map(accById).filter(Boolean), b);
+  const pct = g.target > 0 ? Math.min(100, Math.max(0, Math.round(have / g.target * 100))) : 0;
+  return `<button class="card" data-act="goal" data-id="${g.id}">
+    <div class="row"><span class="ico">${esc(g.icon)}</span><b class="grow">${esc(g.name)}</b><b>${money(have)}</b></div>
+    ${g.target > 0 ? `<div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="sub row"><span>${t('pctOf', pct, money(g.target))}</span><span>${have < g.target ? t('left', money(g.target - have)) : t('goalDone')}</span></div>`
+    : `<div class="sub" style="margin-top:4px">${t('goalNoTarget')}</div>`}
+  </button>`;
+}
+
+/* Строка счёта: сумма в своей валюте, для чужой валюты — ещё и в основной */
+function accRow(a, b, extra = '') {
+  const v = b[a.id] || 0, cur = accCur(a), foreign = cur !== S.currency;
+  const r = rate(cur);
+  const conv2 = foreign ? `<div class="sub">${r == null ? t('noRate') : '≈ ' + money(conv(v, cur))}</div>` : '';
+  return `<button class="item" data-act="acc" data-id="${a.id}"><span class="ico">${esc(a.icon)}</span>
+    <span class="grow"><div class="t">${esc(a.name)}</div>${extra}</span>
+    <span style="text-align:right"><div class="amt ${v < 0 ? 'neg' : ''}">${money(v, cur)}</div>${conv2}</span></button>`;
+}
+
+function monthNav(label, scope) {
+  return `<div class="monthnav"><button data-act="nav" data-scope="${scope}" data-v="-1" aria-label="${t('prev')}">‹</button>
+    <b>${label}</b><button data-act="nav" data-scope="${scope}" data-v="1" aria-label="${t('next')}">›</button></div>`;
+}
+
+/* ----- Главная ----- */
+function vHome() {
+  const b = balances(), accs = activeAccounts();
+  const total = sumMain(accs, b);
+  const savings = sumMain(accs.filter(a => a.group === 'savings'), b);
+  const st = periodStats(thisMonth());
+  let h = '';
+
+  if (!S.tx.length && S.accounts.every(a => !a.start)) {
+    h += `<div class="hint"><b>${t('startTitle')}</b>${t('startText')}<br><br>
+      <button class="btn" data-act="goto" data-tab="more" data-sub="accounts">${t('startBtn')}</button>
+      <button class="link" style="margin-left:12px" data-act="goto" data-tab="more" data-sub="help">${t('help')}</button></div>`;
+  } else if (S.tx.length && (!S.lastBackup || (Date.now() - S.lastBackup) > 14 * 864e5)) {
+    h += `<div class="hint"><b>${t('backupTitle')}</b>${S.lastBackup ? t('backupOld') : t('backupNever')} ${t('backupWhy')}
+      <br><br><button class="btn" data-act="export">${t('backupBtn')}</button></div>`;
+  }
+
+  const sp = spendInfo();
+  h += `<button class="card" data-act="spend"><div class="row"><span class="sub grow">${t('canSpend')}</span><span class="sub">${t('details')}</span></div>
+    <div class="big ${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</div>
+    <div class="sub">${sp.free > 0 ? t('perDay', money(sp.perDay)) : ''}${t('daysLeft', sp.daysLeft)}</div>
+    <div class="sub row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:10px">
+      <span>${t('inSavings')} <b>${money(savings)}</b></span><span>${t('total')} <b>${money(total)}</b></span></div></button>`;
+  h += `<div class="h2">${monthName(+thisMonth().slice(5))}</div>
+    <div class="stats">
+      <div class="stat"><span class="sub">${t('incomes')}</span><b class="pos">${money(st.inc)}</b></div>
+      <div class="stat"><span class="sub">${t('expenses')}</span><b>${money(st.exp)}</b></div>
+      <div class="stat"><span class="sub">${t('savedShort')}</span><b>${money(st.saved)}</b></div>
+    </div>`;
+
+  if (S.goals.length) h += `<div class="h2">${t('goals')}</div>` + S.goals.map(g => goalCard(g, b)).join('');
+
+  for (const g of GROUP_IDS) {
+    const list = accs.filter(a => a.group === g);
+    if (!list.length) continue;
+    h += `<div class="h2">${t(g)}</div><div class="list">` + list.map(a => accRow(a, b)).join('') + `</div>`;
+  }
+  const miss = missingRates();
+  if (miss.length) h += `<div class="hint"><b>${t('noRateTitle', miss.join(', '))}</b>${t('noRateText')}
+    <br><br><button class="btn" data-act="goto" data-tab="more" data-sub="currency">${t('mCurrency')}</button></div>`;
+
+  const recent = sortTx(S.tx).slice(0, 5);
+  if (recent.length) h += `<div class="h2">${t('recent')}</div><div class="list">${recent.map(x => txRow(x, true)).join('')}</div>
+    <button class="ghost wide" data-act="tab" data-v="ops">${t('allOps')}</button>`;
+  return h;
+}
+
+/* ----- Операции ----- */
+function vOps() {
+  let list, h = '';
+  if (ui.filter) {
+    const c = catById(ui.filter.cat);
+    list = S.tx.filter(x => x.date.startsWith(ui.filter.prefix) && x.category === ui.filter.cat);
+    h += `<div class="filter"><span>${c?.icon || ''} <b>${esc(c?.name || '')}</b> · ${periodLabel(ui.filter.prefix)}</span>
+      <button data-act="clearfilter" aria-label="${t('clearFilter')}">✕</button></div>`;
+  } else {
+    list = S.tx.filter(x => x.date.startsWith(ui.month));
+    h += monthNav(monthLabel(ui.month), 'ops');
+  }
+  if (!list.length) return h + `<div class="empty">${t('noOps')}</div>`;
+  const sum = list.reduce((s, x) => s + (x.type === 'income' ? txMain(x) : x.type === 'expense' ? -txMain(x) : 0), 0);
+  if (ui.filter) h += `<div class="card row"><span class="grow sub">${t('sumTotal')}</span><b>${money(Math.abs(sum))}</b></div>`;
+  let day = '', dayItems = [];
+  const flush = () => {
+    if (!dayItems.length) return;
+    h += `<div class="daylabel"><span>${dayLabel(day)}</span></div><div class="list">${dayItems.join('')}</div>`;
+    dayItems = [];
+  };
+  for (const x of sortTx(list)) { if (x.date !== day) { flush(); day = x.date; } dayItems.push(txRow(x)); }
+  flush();
+  return h;
+}
+
+/* ----- Отчёты ----- */
+function catBars(rows, prefix, kind) {
+  if (!rows.length) return `<div class="card sub">${t('noRecords')}</div>`;
+  const max = rows[0].v, total = rows.reduce((s, r) => s + r.v, 0);
+  return `<div class="list">` + rows.map(r => `<button class="item" data-act="catops" data-id="${r.id}" data-p="${prefix}">
+    <span class="ico">${r.c?.icon || '❔'}</span><span class="grow"><div class="row"><span class="grow t">${esc(r.c?.name || t('noCategory'))}</span>
+    <span class="amt">${money(r.v)}</span></div><div class="row"><div class="grow"><div class="bar ${kind === 'income' ? 'inc' : ''}" style="width:${Math.max(2, max ? r.v / max * 100 : 0)}%"></div></div>
+    <span class="sub" style="width:40px;text-align:right">${total ? Math.round(r.v / total * 100) : 0}%</span></div></span></button>`).join('') + `</div>`;
+}
+function vReports() {
+  const isM = ui.rep === 'month';
+  const prefix = isM ? ui.repMonth : String(ui.repYear);
+  const st = periodStats(prefix);
+  let h = `<div class="seg"><button data-act="rep" data-v="month" class="${isM ? 'on' : ''}">${t('month')}</button>
+    <button data-act="rep" data-v="year" class="${!isM ? 'on' : ''}">${t('year')}</button></div>`;
+  h += monthNav(periodLabel(prefix), 'rep');
+  h += `<div class="stats">
+    <div class="stat"><span class="sub">${t('incomes')}</span><b class="pos">${money(st.inc)}</b></div>
+    <div class="stat"><span class="sub">${t('expenses')}</span><b>${money(st.exp)}</b></div>
+    <div class="stat"><span class="sub">${t('diff')}</span><b class="${st.inc - st.exp < 0 ? 'neg' : ''}">${money(st.inc - st.exp)}</b></div></div>`;
+  h += `<div class="card row"><span class="grow sub">${t('savedToSavings')}</span><b>${money(st.saved)}</b></div>`;
+  h += `<div class="h2">${t('expByCat')}</div>` + catBars(byCategory(prefix, 'expense'), prefix, 'expense');
+  h += `<div class="h2">${t('incBySrc')}</div>` + catBars(byCategory(prefix, 'income'), prefix, 'income');
+  if (!isM) {
+    h += `<div class="h2">${t('byMonth')}</div><div class="card"><table class="year"><tr><th>${t('month')}</th><th>${t('incomes')}</th><th>${t('expenses')}</th><th>${t('diff')}</th></tr>`;
+    for (let m = 1; m <= 12; m++) {
+      const s = periodStats(`${prefix}-${p2(m)}`);
+      if (!s.inc && !s.exp) continue;
+      h += `<tr><td>${monthShort(m)}</td><td class="pos">${money(s.inc)}</td><td>${money(s.exp)}</td><td class="${s.inc - s.exp < 0 ? 'neg' : ''}">${money(s.inc - s.exp)}</td></tr>`;
+    }
+    h += `</table></div>`;
+  }
+  h += `<p class="note">${t('repNote')} ${S.accounts.some(a => accCur(a) !== S.currency) ? t('repFx', S.currency) : ''}</p>`;
+  return h;
+}
+
+/* ----- Ещё ----- */
+function vMore() {
+  if (ui.sub) return `<button class="link" data-act="back" style="margin-bottom:12px">${t('backLink')}</button>` + ({
+    accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup,
+    help: vHelp, currency: vCurrency, lang: vLang }[ui.sub])();
+  const it = (sub, icon, name, hint) => `<button class="item" data-act="sub" data-v="${sub}"><span class="ico">${icon}</span>
+    <span class="grow"><div>${name}</div><div class="sub">${hint}</div></span><span class="sub">›</span></button>`;
+  return `<div class="list">
+    ${it('accounts', '💳', t('mAccounts'), t('mAccountsHint'))}
+    ${it('goals', '🎯', t('mGoals'), t('mGoalsHint'))}
+    ${it('categories', '🏷️', t('mCategories'), t('mCategoriesHint'))}
+    ${it('recurring', '🔁', t('mRecurring'), t('mRecurringHint'))}
+    ${it('currency', '💱', t('mCurrency'), t('mCurrencyHint', S.currency))}
+    ${it('backup', '💾', t('mBackup'), t('mBackupHint'))}
+  </div>
+  <div class="list">
+    ${it('lang', '🌐', t('mLang'), LANGS[S.lang])}
+    ${it('help', '❓', t('mHelp'), t('mHelpHint'))}
+  </div>
+  <p class="note">${t('privacy')}</p>`;
+}
+function vLang() {
+  return `<div class="list">${Object.entries(LANGS).map(([code, name]) => `<button class="item" data-act="lang" data-v="${code}">
+    <span class="grow">${name}</span><span style="color:var(--accent);font-weight:700">${S.lang === code ? '✓' : ''}</span></button>`).join('')}</div>
+    <p class="note">${t('langNote')}</p>`;
+}
+function vAccounts() {
+  const b = balances(); let h = '';
+  for (const g of GROUP_IDS) {
+    const list = S.accounts.filter(a => a.group === g);
+    if (!list.length) continue;
+    h += `<div class="h2">${t(g)}</div><div class="list">` + list.map(a => accRow(a, b, a.archived ? `<div class="sub">${t('hidden')}</div>` : '')).join('') + `</div>`;
+  }
+  return h + `<button class="ghost wide" data-act="acc">${t('addAccount')}</button>
+    <p class="note">${t('accNote')}</p>`;
+}
+function vCategories() {
+  const cnt = {}; S.tx.forEach(x => { if (x.category) cnt[x.category] = (cnt[x.category] || 0) + 1; });
+  const sec = (kind, title) => `<div class="h2">${title}</div><div class="list">` + S.categories.filter(c => c.kind === kind).map(c =>
+    `<button class="item" data-act="cat" data-id="${c.id}"><span class="ico">${esc(c.icon)}</span><span class="grow t">${esc(c.name)}</span>
+     <span class="sub">${cnt[c.id] || 0}</span></button>`).join('') + `</div>
+    <button class="ghost wide" data-act="cat" data-kind="${kind}">${t('add')}</button>`;
+  return sec('expense', t('expenses')) + sec('income', t('incomes'));
+}
+function vGoals() {
+  const b = balances();
+  return S.goals.map(g => goalCard(g, b)).join('') + `<button class="ghost wide" data-act="goal">${t('newGoalBtn')}</button>
+    <p class="note">${t('goalsNote')}</p>`;
+}
+function vRecurring() {
+  let h = '';
+  if (S.recurring.length) h += `<div class="list">` + S.recurring.map(r => {
+    const what = r.type === 'transfer' ? `${esc(accName(r.account))} → ${esc(accName(r.to))}` : `${esc(catById(r.category)?.name || '')} · ${esc(accName(r.account))}`;
+    return `<button class="item" data-act="rec" data-id="${r.id}"><span class="ico">🔁</span>
+      <span class="grow"><div class="t">${what}</div><div class="sub">${t('recDay', r.day)} · ${r.active ? t('recNext', shortDate(r.next)) : t('recOff')}</div></span>
+      <span class="amt">${money(r.amount, curOf(r.account))}</span></button>`;
+  }).join('') + `</div>`;
+  else h += `<div class="empty">${t('noRec')}</div>`;
+  return h + `<button class="ghost wide" data-act="rec">${t('addRec')}</button>
+    <p class="note">${t('recNote')}</p>`;
+}
+function vCurrency() {
+  const main = S.currency, r = S.rates;
+  const used = new Set(S.accounts.filter(a => !a.archived).map(accCur));
+  const list = [...new Set([...used, 'EUR', 'USD'])].filter(c => c !== main);
+  const rows = list.map(c => {
+    const v = rate(c), man = r.manual[c] > 0;
+    return `<div class="item"><span class="ico">${curSymbol(c)}</span>
+      <span class="grow"><div>1 ${c} = ${v == null ? '—' : money(Math.round(v * 100), main)}</div>
+      <div class="sub">${man ? t('manualRate') : v == null ? t('noRateShort') : t('nbpRate', r.date ? shortDate(r.date) : '')}${used.has(c) ? '' : t('unused')}</div></span>
+      <input data-rate="${c}" inputmode="decimal" placeholder="${t('manualPh')}" value="${man ? String(r.manual[c]).replace('.', L.dec) : ''}"
+        style="width:96px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);text-align:right"></div>`;
+  }).join('');
+  return `<div class="card"><b>${t('mainCur')}</b>
+      <p class="sub">${t('mainCurText')}</p>
+      <label class="field" style="background:var(--bg)"><span>${t('currencyW')}</span>${curSelect('main-cur', main)}</label></div>
+    <div class="h2">${t('ratesTo', main)}</div>
+    <div class="list">${rows}</div>
+    <button class="ghost wide" data-act="rates">${t('updateRates')}</button>
+    <p class="note">${t('ratesNote')}</p>`;
+}
+function setMainCurrency(cur) {
+  const old = S.currency;
+  if (cur === old) return;
+  if (!confirm(t('confirmMain', cur))) { render(); return; }
+  const nbp = S.rates.nbp, pln = c => c === 'PLN' ? 1 : nbp[c];
+  const k = pln(old) > 0 && pln(cur) > 0 ? pln(old) / pln(cur) : null;
+  if (k) S.goals.forEach(g => { g.target = Math.round((g.target || 0) * k); });   // суммы целей — в новую валюту
+  S.rates.manual = {};   // ручные курсы были к старой валюте
+  S.currency = cur;
+  save(); render(); toast(t('mainSet', cur));
+}
+
+function vBackup() {
+  return `<div class="card"><b>${t('bSave')}</b><p class="sub">${t('bSaveText')}</p>
+    <button class="btn" data-act="export">${t('bSave')}</button>
+    <p class="sub">${S.lastBackup ? t('bLast', new Date(S.lastBackup).toLocaleString(LOC())) : t('bNever')}</p></div>
+  <div class="card"><b>${t('bLoad')}</b><p class="sub">${t('bLoadText')}</p>
+    <button class="btn" data-act="import">${t('bChoose')}</button></div>
+  <button class="danger wide" data-act="wipe">${t('wipeBtn')}</button>`;
+}
+
+/* ----- Справка (тексты — в i18n.js) ----- */
+function vHelp() {
+  const list = HELP[S.lang] || HELP.ru;
+  return `<div class="help">${list.map(([icon, title, body], i) =>
+    `<details${i === 0 ? ' open' : ''}><summary><span>${icon}</span>${title}</summary><div class="body">${body}</div></details>`).join('')}</div>`;
+}
+
+/* ---------- окна редактирования ---------- */
+function modal(html) {
+  const m = $('#modal');
+  m.innerHTML = `<div class="backdrop"></div><div class="sheet">${html}</div>`;
+  m.hidden = false;
+  m.querySelector('.backdrop').onclick = closeModal;
+  const x = m.querySelector('[data-x]'); if (x) x.onclick = closeModal;
+  return m.querySelector('.sheet');
+}
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function head(title) { return `<div class="sheet-head"><button class="link" data-x>${t('cancel')}</button><b>${title}</b><button class="link strong" data-save>${t('done')}</button></div>`; }
+function accSelect(id, sel) {
+  const opts = g => S.accounts.filter(a => a.group === g && (!a.archived || a.id === sel))
+    .map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+  return `<select id="${id}">${GROUP_IDS.map(g => `<optgroup label="${t(g)}">${opts(g)}</optgroup>`).join('')}</select>`;
+}
+
+/* Набор значков: нажал — значок подставился в поле */
+const ICONS = ['💳', '💵', '💶', '💷', '💴', '€', '$', 'zł', '₴', '£', '🪙', '💰', '🏦', '🐷', '🛟', '💎',
+  '🛒', '🍞', '🥛', '🥩', '🍎', '🍫', '🍰', '🍬', '☕', '🍕', '🍽️', '🍺', '🏠', '💡', '💧', '🔥',
+  '📱', '🌐', '📺', '🧾', '🚌', '🚗', '⛽', '🚕', '✈️', '🏖️', '💊', '🏥', '🦷', '👓', '👕', '👟',
+  '🧸', '🎒', '📚', '🎓', '👶', '🎬', '🎮', '⚽', '🏋️', '🎁', '❤️', '🙏', '⛪', '🐶', '🐱', '💇',
+  '🧴', '🧹', '🔧', '🛠️', '💻', '🖥️', '📦', '💼', '➕', '🎯', '🚲', '🌿', '🎉', '🎨', '🎵', '🏡'];
+function iconPicker(inputId, sel) {
+  return `<div class="icons" data-for="${inputId}">${ICONS.map(i => `<button type="button" data-icon="${i}" class="${i === sel ? 'on' : ''}"
+    style="${i.length > 1 && !/\p{Extended_Pictographic}/u.test(i) ? 'font-size:16px;font-weight:600' : ''}">${i}</button>`).join('')}</div>`;
+}
+function bindIcons(sh) {
+  sh.querySelectorAll('.icons').forEach(box => {
+    const inp = sh.querySelector('#' + box.dataset.for);
+    box.querySelectorAll('[data-icon]').forEach(b => b.onclick = () => {
+      inp.value = b.dataset.icon;
+      box.querySelectorAll('.on').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
+}
+
+function curSelect(id, sel) {
+  const list = CURRENCIES.includes(sel) ? CURRENCIES : [sel, ...CURRENCIES];
+  return `<select id="${id}">${list.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${c} (${curSymbol(c)})</option>`).join('')}</select>`;
+}
+
+/* Операция или автоплатёж (isRec = true) */
+function openTx(id, isRec) {
+  const store = isRec ? S.recurring : S.tx;
+  const ex = id ? store.find(x => x.id === id) : null;
+  const def = activeAccounts()[0]?.id;
+  const o = ex ? { ...ex } : { type: 'expense', amount: 0, date: today(), account: accById(S.lastAccount) ? S.lastAccount : def,
+    to: null, category: null, note: '', day: new Date().getDate(), active: true };
+  if (isRec && !o.next) o.next = firstDate(o.day);
+
+  const grab = sh => {
+    o.amount = parseAmt(sh.querySelector('#f-amount').value);
+    o.account = sh.querySelector('#f-acc').value;
+    const to = sh.querySelector('#f-to'); if (to) o.to = to.value;
+    const at = sh.querySelector('#f-amount-to'); if (at) o.amountTo = parseAmt(at.value) || null;
+    o.note = sh.querySelector('#f-note').value.trim();
+    if (isRec) { o.day = Math.min(31, Math.max(1, +sh.querySelector('#f-day').value || 1)); o.next = sh.querySelector('#f-next').value || firstDate(o.day); o.active = sh.querySelector('#f-active').checked; }
+    else o.date = sh.querySelector('#f-date').value || today();
+  };
+
+  const draw = () => {
+    if (o.type === 'transfer' && (!o.to || o.to === o.account)) o.to = activeAccounts().find(a => a.id !== o.account)?.id;
+    const cats = S.categories.filter(c => c.kind === o.type);
+    const c1 = curOf(o.account), c2 = o.type === 'transfer' ? curOf(o.to) : c1, fx = c1 !== c2;
+    // примерная сумма «получено» по текущему курсу
+    const r1 = rate(c1), r2 = rate(c2);
+    const est = fx && o.amount > 0 && r1 && r2 ? Math.round(o.amount * r1 / r2) : 0;
+    const sh = modal(`${head(ex ? (isRec ? t('recEdit') : t('edit')) : (isRec ? t('recNew') : t('txNew')))}
+      <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${o.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
+      ${fx ? `<div class="label">${t('gave')}</div>` : ''}
+      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="${zero()} ${curSymbol(c1)}" value="${amtInput(o.amount)}">
+      ${o.type !== 'transfer' ? `<div class="label">${o.type === 'income' ? t('incFrom') : t('category')}</div>
+        <div class="chips">${cats.map(c => `<button data-cat="${c.id}" class="chip ${o.category === c.id ? 'on' : ''}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>` : ''}
+      <label class="field"><span>${o.type === 'income' ? t('toAcc') : o.type === 'transfer' ? t('from') : t('fromAcc')}</span>${accSelect('f-acc', o.account)}</label>
+      ${o.type === 'transfer' ? `<label class="field"><span>${t('to')}</span>${accSelect('f-to', o.to)}</label>` : ''}
+      ${fx ? `<div class="label">${t('got')}</div>
+        <input class="amount" id="f-amount-to" inputmode="decimal" autocomplete="off" placeholder="${est ? amtInput(est) : zero()} ${curSymbol(c2)}" value="${amtInput(o.amountTo)}">
+        <p class="note">${t('fxNote')}${r1 && r2 ? t('fxRate', curSymbol(c2), money(Math.round(100 * r2 / r1), c1)) : ''}${est ? t('fxAuto') : ''}</p>` : ''}
+      ${isRec ? `<label class="field"><span>${t('dayOfMonth')}</span><input type="number" id="f-day" min="1" max="31" value="${o.day}"></label>
+        <label class="field"><span>${t('nextTime')}</span><input type="date" id="f-next" value="${o.next}"></label>
+        <label class="field"><span>${t('enabled')}</span><input type="checkbox" id="f-active" ${o.active ? 'checked' : ''}></label>`
+      : `<label class="field"><span>${t('date')}</span><input type="date" id="f-date" value="${o.date}"></label>`}
+      <label class="field"><span>${t('note')}</span><input id="f-note" value="${esc(o.note)}" placeholder="${t('optional')}"></label>
+      ${ex ? `<button class="danger wide" data-del>${isRec ? t('delRec') : t('delTx')}</button>` : ''}
+      ${isRec && ex ? `<p class="note">${t('recDelNote')}</p>` : ''}`);
+
+    sh.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { grab(sh); if (o.type !== b.dataset.type) { o.type = b.dataset.type; o.category = null; } draw(); });
+    sh.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => {
+      o.category = b.dataset.cat;
+      sh.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    // при смене счёта может смениться валюта — перерисовать окно
+    ['#f-acc', '#f-to'].forEach(s => { const el = sh.querySelector(s); if (el) el.onchange = () => { grab(sh); draw(); }; });
+    const fa = sh.querySelector('#f-amount');
+    if (fx && r1 && r2) fa.oninput = () => {   // подсказка «≈ сколько получите» меняется по мере ввода
+      const v = parseAmt(fa.value);
+      sh.querySelector('#f-amount-to').placeholder = `${v > 0 ? amtInput(Math.round(v * r1 / r2)) : zero()} ${curSymbol(c2)}`;
+    };
+    sh.querySelector('[data-save]').onclick = () => {
+      grab(sh);
+      if (!(o.amount > 0)) return toast(t('enterAmount'));
+      if (o.type !== 'transfer' && !o.category) return toast(t('chooseCat'));
+      if (o.type === 'transfer' && o.to === o.account) return toast(t('diffAccs'));
+      const fx2 = o.type === 'transfer' && curOf(o.account) !== curOf(o.to);
+      if (fx2 && !(o.amountTo > 0)) {
+        const a1 = rate(curOf(o.account)), a2 = rate(curOf(o.to));
+        if (!(a1 && a2)) return toast(t('enterGot'));
+        o.amountTo = Math.round(o.amount * a1 / a2);
+      }
+      if (!fx2) o.amountTo = null;
+      if (o.type !== 'transfer') o.to = null; else o.category = null;
+      if (ex) Object.assign(ex, o);
+      else store.push({ ...o, id: uid(), created: Date.now() });
+      if (!isRec) S.lastAccount = o.account;
+      save(); closeModal();
+      if (isRec) applyRecurring();
+      render(); toast(ex ? t('changed') : t('savedMsg'));
+    };
+    const del = sh.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (!confirm(isRec ? t('confirmDelRec') : t('confirmDelTx'))) return;
+      store.splice(store.indexOf(ex), 1); save(); closeModal(); render(); toast(t('deleted'));
+    };
+    if (!ex) setTimeout(() => sh.querySelector('#f-amount')?.focus(), 50);
+  };
+  draw();
+}
+
+function openSpend() {
+  const sp = spendInfo();
+  const row = (icon, name, sub, amt, cls = '') => `<div class="item">${icon ? `<span class="ico">${icon}</span>` : ''}
+    <span class="grow"><div class="t">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</span><span class="amt ${cls}">${amt}</span></div>`;
+  const sh = modal(`<div class="sheet-head"><span></span><b>${t('canSpend')}</b><button class="link strong" data-x>${t('close')}</button></div>
+    <div class="h2">${t('spendCards')}</div>
+    <div class="list">${sp.accs.map(a => row(esc(a.icon), esc(a.name), accCur(a) !== S.currency ? '≈ ' + money(conv(sp.b[a.id] || 0, accCur(a))) : '', money(sp.b[a.id], accCur(a)))).join('') || row('', t('noAccs'), '', '')}
+      ${row('', `<b>${t('sumTotal')}</b>`, '', `<b>${money(sp.have)}</b>`)}</div>
+    <div class="h2">${t('upcoming')}</div>
+    <div class="list">${sp.upcoming.map(r => row('🔁',
+      r.type === 'transfer' ? `${esc(accName(r.to))}` : esc(catById(r.category)?.name || ''),
+      `${shortDate(r.next)} · ${esc(accName(r.account))}`, '−' + money(r.amount, curOf(r.account)))).join('') || row('', t('nothingPlanned'), '', '')}
+      ${sp.upcoming.length ? row('', `<b>${t('sumTotal')}</b>`, '', `<b>−${money(sp.planned)}</b>`) : ''}</div>
+    <div class="card row"><b class="grow">${t('canSpend')}</b><b class="${sp.free < 0 ? 'neg' : ''}">${money(sp.free)}</b></div>
+    <p class="note">${t('spendNote')}</p>
+    <button class="ghost wide" data-goto-rec>${t('mRecurring')}</button>`);
+  sh.querySelector('[data-goto-rec]').onclick = () => { closeModal(); ui.tab = 'more'; ui.sub = 'recurring'; render(); scrollTo(0, 0); };
+}
+
+function openAccount(id) {
+  const ex = id ? accById(id) : null;
+  const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false, currency: S.currency };
+  const used = ex ? S.tx.some(x => x.account === id || x.to === id) || S.recurring.some(r => r.account === id || r.to === id) : false;
+  const sh = modal(`${head(ex ? t('account') : t('newAccount'))}
+    <label class="field"><span>${t('name')}</span><input id="a-name" value="${esc(a.name)}" placeholder="${t('accPh')}"></label>
+    <label class="field"><span>${t('icon')}</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
+    ${iconPicker('a-icon', a.icon)}
+    <label class="field"><span>${t('type')}</span><select id="a-group">${GROUP_IDS.map(k => `<option value="${k}" ${a.group === k ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></label>
+    <label class="field"><span>${t('currencyW')}</span>${curSelect('a-cur', accCur(a))}</label>
+    <label class="field"><span>${t('startBal')}</span><input id="a-start" inputmode="decimal" value="${amtInput(a.start)}" placeholder="${zero()}"></label>
+    <p class="note">${t('startNote')}</p>
+    <label class="field" id="a-ex-row" ${a.group === 'savings' ? 'hidden' : ''}><span>${t('excludeSpend')}</span><input type="checkbox" id="a-ex" ${a.excludeSpend ? 'checked' : ''}></label>
+    ${ex ? `<label class="field"><span>${t('hideAcc')}</span><input type="checkbox" id="a-arch" ${a.archived ? 'checked' : ''}></label>
+      <button class="danger wide" data-del>${t('delAcc')}</button>` : ''}`);
+  bindIcons(sh);
+  sh.querySelector('#a-group').onchange = e => { sh.querySelector('#a-ex-row').hidden = e.target.value === 'savings'; };
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#a-name').value.trim();
+    if (!name) return toast(t('enterName'));
+    const start = parseAmt(sh.querySelector('#a-start').value);
+    if (isNaN(start)) return toast(t('checkStart'));
+    const currency = sh.querySelector('#a-cur').value;
+    if (ex && used && currency !== accCur(ex) && !confirm(t('confirmCur', currency))) return;
+    Object.assign(a, { name, currency, icon: sh.querySelector('#a-icon').value.trim() || '💳', group: sh.querySelector('#a-group').value, start,
+      archived: !!sh.querySelector('#a-arch')?.checked, excludeSpend: !!sh.querySelector('#a-ex').checked });
+    if (ex) Object.assign(ex, a); else S.accounts.push({ ...a, id: uid() });
+    save(); closeModal(); render(); toast(t('savedMsg'));
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (used) return alert(t('accUsed'));
+    if (!confirm(t('confirmDelAcc'))) return;
+    S.accounts = S.accounts.filter(x => x.id !== id);
+    S.goals.forEach(g => g.accounts = g.accounts.filter(x => x !== id));
+    save(); closeModal(); render();
+  };
+}
+
+function openCategory(id, kind) {
+  const ex = id ? catById(id) : null;
+  const c = ex ? { ...ex } : { name: '', icon: '🏷️', kind: kind || 'expense' };
+  const count = ex ? S.tx.filter(x => x.category === id).length + S.recurring.filter(r => r.category === id).length : 0;
+  const sh = modal(`${head(ex ? t('categoryT') : c.kind === 'income' ? t('newIncSrc') : t('newExpCat'))}
+    <label class="field"><span>${t('name')}</span><input id="c-name" value="${esc(c.name)}" placeholder="${t('catPh')}"></label>
+    <label class="field"><span>${t('icon')}</span><input id="c-icon" value="${esc(c.icon)}" maxlength="4"></label>
+    ${iconPicker('c-icon', c.icon)}
+    ${ex ? `<button class="danger wide" data-del>${t('delCat')}</button>` : ''}`);
+  bindIcons(sh);
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#c-name').value.trim();
+    if (!name) return toast(t('enterName'));
+    c.name = name; c.icon = sh.querySelector('#c-icon').value.trim() || '🏷️';
+    if (ex) Object.assign(ex, c); else S.categories.push({ ...c, id: uid() });
+    save(); closeModal(); render(); toast(t('savedMsg'));
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (count) return alert(t('catUsed', count));
+    if (!confirm(t('confirmDelCat'))) return;
+    S.categories = S.categories.filter(x => x.id !== id); save(); closeModal(); render();
+  };
+}
+
+function openGoal(id) {
+  const ex = id ? S.goals.find(g => g.id === id) : null;
+  const g = ex ? { ...ex, accounts: [...ex.accounts] } : { name: '', icon: '🎯', target: 0, accounts: [] };
+  const sh = modal(`${head(ex ? t('goalT') : t('newGoalT'))}
+    <label class="field"><span>${t('name')}</span><input id="g-name" value="${esc(g.name)}" placeholder="${t('goalPh')}"></label>
+    <label class="field"><span>${t('icon')}</span><input id="g-icon" value="${esc(g.icon)}" maxlength="4"></label>
+    ${iconPicker('g-icon', g.icon)}
+    <label class="field"><span>${t('targetSum', curSymbol(S.currency))}</span><input id="g-target" inputmode="decimal" value="${amtInput(g.target)}" placeholder="${zero()}"></label>
+    ${!ex ? `<div class="checks"><label><input type="checkbox" id="g-new" checked><span>${t('piggy')}</span></label></div>
+      <p class="note">${t('piggyNote')}</p>` : ''}
+    <div class="label">${t('goalAccs')}</div>
+    <div class="checks">${S.accounts.filter(a => !a.archived || g.accounts.includes(a.id)).map(a =>
+      `<label><input type="checkbox" value="${a.id}" class="g-acc" ${g.accounts.includes(a.id) ? 'checked' : ''}><span>${esc(a.icon)} ${esc(a.name)}</span></label>`).join('')}</div>
+    ${ex ? `<button class="danger wide" data-del>${t('delGoal')}</button><p class="note">${t('goalDelNote')}</p>` : ''}`);
+  bindIcons(sh);
+  sh.querySelector('[data-save]').onclick = () => {
+    const name = sh.querySelector('#g-name').value.trim();
+    if (!name) return toast(t('enterName'));
+    const target = parseAmt(sh.querySelector('#g-target').value);
+    if (isNaN(target)) return toast(t('checkSum'));
+    g.name = name; g.icon = sh.querySelector('#g-icon').value.trim() || '🎯'; g.target = target;
+    g.accounts = [...sh.querySelectorAll('.g-acc:checked')].map(x => x.value);
+    if (sh.querySelector('#g-new')?.checked) {
+      const aid = uid(); S.accounts.push({ id: aid, name, group: 'savings', icon: g.icon, start: 0, archived: false, currency: S.currency }); g.accounts.push(aid);
+    }
+    if (ex) Object.assign(ex, g); else S.goals.push({ ...g, id: uid() });
+    save(); closeModal(); render(); toast(t('savedMsg'));
+  };
+  const del = sh.querySelector('[data-del]');
+  if (del) del.onclick = () => {
+    if (!confirm(t('confirmDelGoal'))) return;
+    S.goals = S.goals.filter(x => x.id !== id); save(); closeModal(); render();
+  };
+}
+
+/* ---------- резервная копия ---------- */
+async function exportData() {
+  const name = `finansy-${today()}.json`;
+  const file = new File([JSON.stringify(S, null, 1)], name, { type: 'application/json' });
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const done = () => { S.lastBackup = Date.now(); save(); render(); toast(t('backupSaved')); };
+  if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); done(); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  done();
+}
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.accounts) || !Array.isArray(d.tx)) throw new Error(t('notBackup'));
+    if (!confirm(t('importConfirm', d.tx.length))) return;
+    S = d; fixData();
+    save(); applyRecurring(); fetchRates(); ui.sub = null; ui.tab = 'home'; render(); toast(t('loaded'));
+  } catch (err) { alert(t('importFail', err.message)); }
+};
+function wipe() {
+  if (!confirm(t('wipe1'))) return;
+  if (!confirm(t('wipe2'))) return;
+  S = defaults(S.lang); fixData(); save(); ui.sub = null; ui.tab = 'home'; render();
+}
+
+/* ---------- обработка нажатий ---------- */
+const ACT = {
+  tab: el => { ui.tab = el.dataset.v; ui.sub = null; ui.filter = null; render(); scrollTo(0, 0); },
+  add: () => openTx(),
+  tx: el => openTx(el.dataset.id),
+  nav: el => {
+    const d = +el.dataset.v;
+    if (el.dataset.scope === 'ops') ui.month = shiftMonth(ui.month, d);
+    else if (ui.rep === 'month') ui.repMonth = shiftMonth(ui.repMonth, d);
+    else ui.repYear += d;
+    render();
+  },
+  rep: el => { ui.rep = el.dataset.v; render(); },
+  catops: el => { ui.filter = { cat: el.dataset.id, prefix: el.dataset.p }; ui.tab = 'ops'; render(); scrollTo(0, 0); },
+  clearfilter: () => { ui.filter = null; render(); },
+  sub: el => { ui.sub = el.dataset.v; render(); scrollTo(0, 0); },
+  back: () => { ui.sub = null; render(); },
+  goto: el => { ui.tab = el.dataset.tab; ui.sub = el.dataset.sub || null; render(); scrollTo(0, 0); },
+  lang: el => { S.lang = el.dataset.v; applyLang(S.lang); save(); render(); },
+  spend: openSpend,
+  rates: () => fetchRates(true),
+  acc: el => openAccount(el.dataset.id),
+  cat: el => openCategory(el.dataset.id, el.dataset.kind),
+  goal: el => openGoal(el.dataset.id),
+  rec: el => openTx(el.dataset.id, true),
+  export: exportData,
+  import: () => $('#importFile').click(),
+  wipe,
+};
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.closest('#modal')) return;
+  if (el.id === 'main-cur') setMainCurrency(el.value);
+  else if (el.dataset.rate) {
+    const v = parseFloat(el.value.replace(/\s/g, '').replace(',', '.'));
+    if (el.value.trim() && !(v > 0)) { toast(t('checkRate')); return; }
+    if (v > 0) S.rates.manual[el.dataset.rate] = v; else delete S.rates.manual[el.dataset.rate];
+    save(); render(); toast(t('rateSaved'));
+  }
+});
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (el && !el.closest('#modal')) ACT[el.dataset.act]?.(el);
+});
+
+/* ---------- запуск ---------- */
+load();
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+applyRecurring();
+render();
+fetchRates();

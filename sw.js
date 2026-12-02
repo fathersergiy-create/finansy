@@ -1,7 +1,7 @@
 // Позволяет программе открываться без интернета.
 // Сначала пробуем взять свежую версию из сети, если сети нет — берём сохранённую.
-const CACHE = 'finansy-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+const CACHE = 'finansy-v2';
+const FILES = ['./', './index.html', './i18n.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
