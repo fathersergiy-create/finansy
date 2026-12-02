@@ -5,7 +5,10 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.02-6';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.02-7';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+/* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
+   telegram — имя пользователя без @, email — адрес почты. */
+const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', email: '' };
 const $ = s => document.querySelector(s);
 const p2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -295,7 +298,7 @@ function applyRecurring() {
 /* ---------- интерфейс ---------- */
 const ui = { tab: 'home', sub: null, month: thisMonth(), rep: 'month', repMonth: thisMonth(), repYear: +today().slice(0, 4), filter: null };
 const SUBTITLE_KEYS = { accounts: 'mAccounts', categories: 'mCategories', goals: 'mGoals', recurring: 'mRecurring',
-  backup: 'mBackup', help: 'mHelp', currency: 'mCurrency', lang: 'mLang', bills: 'bills' };
+  backup: 'mBackup', help: 'mHelp', currency: 'mCurrency', lang: 'mLang', bills: 'bills', about: 'mAbout' };
 
 function render() {
   const titles = { home: t('appTitle'), ops: t('tabOps'), reports: t('tabReports'), more: t('tabMore') };
@@ -494,7 +497,7 @@ function vReports() {
 function vMore() {
   if (ui.sub) return `<button class="link" data-act="back" style="margin-bottom:12px">${t('backLink')}</button>` + ({
     accounts: vAccounts, categories: vCategories, goals: vGoals, recurring: vRecurring, backup: vBackup,
-    help: vHelp, currency: vCurrency, lang: vLang, bills: vBills }[ui.sub])();
+    help: vHelp, currency: vCurrency, lang: vLang, bills: vBills, about: vAbout }[ui.sub])();
   const it = (sub, icon, name, hint) => `<button class="item" data-act="sub" data-v="${sub}"><span class="ico">${icon}</span>
     <span class="grow"><div>${name}</div><div class="sub">${hint}</div></span><span class="sub">›</span></button>`;
   return `<div class="list">
@@ -511,6 +514,7 @@ function vMore() {
   <div class="list">
     ${it('lang', '🌐', t('mLang'), LANGS[S.lang])}
     ${it('help', '❓', t('mHelp'), t('mHelpHint'))}
+    ${it('about', 'ℹ️', t('mAbout'), t('version') + ' ' + APP_VERSION)}
   </div>
   <p class="note">${t('privacy')}</p>
   <p class="note" style="text-align:center">${t('version')} ${APP_VERSION}</p>`;
@@ -518,6 +522,22 @@ function vMore() {
 function vBills() {
   return (S.bills.length ? `<div class="list">${sortBills(S.bills).map(billRow).join('')}</div>` : `<div class="empty">${t('noBills')}</div>`) +
     `<button class="ghost wide" data-act="bill">${t('addBill')}</button><p class="note">${t('billsNote')}</p>`;
+}
+function vAbout() {
+  const tg = AUTHOR.telegram.replace(/^@/, '');
+  const link = (href, icon, text) => `<a class="item" href="${href}" target="_blank" rel="noopener"><span class="ico">${icon}</span>
+    <span class="grow">${text}</span><span class="sub">›</span></a>`;
+  const contacts = [tg && link('https://t.me/' + encodeURIComponent(tg), '✈️', `${t('writeTg')}<div class="sub">@${esc(tg)}</div>`),
+    AUTHOR.email && link('mailto:' + AUTHOR.email, '✉️', `${t('writeMail')}<div class="sub">${esc(AUTHOR.email)}</div>`)].filter(Boolean);
+  return `<div class="card" style="text-align:center">
+      <img src="icon-180.png" alt="" style="width:72px;height:72px;border-radius:16px;margin:4px auto 8px;display:block">
+      <b style="font-size:20px">${t('aboutName')}</b>
+      <div class="sub">${t('version')} ${APP_VERSION}</div>
+      ${AUTHOR.name ? `<div style="margin-top:10px">${t('author')}: <b>${esc(AUTHOR.name)}</b></div>` : ''}
+    </div>
+    ${contacts.length ? `<div class="list">${contacts.join('')}</div>` : ''}
+    <div class="card"><p style="margin:0">${t('aboutText')}</p></div>
+    <p class="note" style="text-align:center">${t('madeWith')}</p>`;
 }
 function vLang() {
   return `<div class="list">${Object.entries(LANGS).map(([code, name]) => `<button class="item" data-act="lang" data-v="${code}">

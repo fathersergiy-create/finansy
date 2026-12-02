@@ -969,3 +969,17 @@ Object.assign(I18N.ru, { version: 'Версия' });
 Object.assign(I18N.uk, { version: 'Версія' });
 Object.assign(I18N.en, { version: 'Version' });
 Object.assign(I18N.pl, { version: 'Wersja' });
+
+/* «О программе» */
+Object.assign(I18N.ru, { mAbout: 'О программе', aboutName: 'Мои финансы', author: 'Автор', writeTg: 'Написать автору в Телеграм', writeMail: 'Написать автору на почту',
+  aboutText: 'Простая программа для учёта личных финансов. Бесплатная, без рекламы и подписок. Все записи хранятся только на вашем телефоне и никуда не отправляются.',
+  madeWith: 'Программа создана вместе с Claude — ИИ-помощником компании Anthropic.' });
+Object.assign(I18N.uk, { mAbout: 'Про програму', aboutName: 'Мої фінанси', author: 'Автор', writeTg: 'Написати автору в Телеграм', writeMail: 'Написати автору на пошту',
+  aboutText: 'Проста програма для обліку особистих фінансів. Безкоштовна, без реклами й підписок. Усі записи зберігаються лише на вашому телефоні й нікуди не надсилаються.',
+  madeWith: 'Програму створено разом із Claude — ШІ-помічником компанії Anthropic.' });
+Object.assign(I18N.en, { mAbout: 'About', aboutName: 'My Finance', author: 'Author', writeTg: 'Message the author on Telegram', writeMail: 'Email the author',
+  aboutText: 'A simple app for tracking your personal finances. Free, with no ads or subscriptions. All your records stay on your phone and are never sent anywhere.',
+  madeWith: 'This app was built together with Claude, an AI assistant by Anthropic.' });
+Object.assign(I18N.pl, { mAbout: 'O aplikacji', aboutName: 'Moje finanse', author: 'Autor', writeTg: 'Napisz do autora na Telegramie', writeMail: 'Napisz do autora e-mail',
+  aboutText: 'Prosta aplikacja do prowadzenia budżetu osobistego. Darmowa, bez reklam i subskrypcji. Wszystkie zapisy są przechowywane tylko w Twoim telefonie i nigdzie nie są wysyłane.',
+  madeWith: 'Aplikacja powstała we współpracy z Claude — asystentem AI firmy Anthropic.' });
