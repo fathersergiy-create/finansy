@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.02-8';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.05-9';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -517,6 +517,7 @@ function vMore() {
     ${it('about', 'ℹ️', t('mAbout'), t('version') + ' ' + APP_VERSION)}
   </div>
   <p class="note">${t('privacy')}</p>
+  <button class="ghost wide" data-act="update">🔄 ${t('updCheck')}</button>
   <p class="note" style="text-align:center">${t('version')} ${APP_VERSION}</p>`;
 }
 function vBills() {
@@ -536,6 +537,7 @@ function vAbout() {
       <b style="font-size:20px">${t('aboutName')}</b>
       <div class="sub">${t('version')} ${APP_VERSION}</div>
       ${AUTHOR.name ? `<div style="margin-top:10px">${t('author')}: <b>${esc(AUTHOR.name)}</b></div>` : ''}
+      <button class="ghost wide" data-act="update" style="margin-top:12px">🔄 ${t('updCheck')}</button>
     </div>
     ${contacts.length ? `<div class="list">${contacts.join('')}</div>` : ''}
     <div class="card"><p style="margin:0">${t('aboutText')}</p></div>
@@ -996,6 +998,38 @@ function openGoal(id) {
   };
 }
 
+/* ---------- обновление программы (только по кнопке) ----------
+   Программа открывается из памяти телефона и не ждёт интернета.
+   По кнопке: узнаём номер версии на сайте; если он другой — скачиваем все файлы
+   и только потом, целиком, кладём их в память (APP_CACHE, как в sw.js). */
+const APP_CACHE = 'finansy-app';
+const APP_FILES = ['./', './index.html', './i18n.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+let updating = false;
+async function checkUpdate() {
+  if (updating) return;
+  updating = true;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+  const get = f => fetch(f + (f.includes('?') ? '&' : '?') + 'fresh=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+  try {
+    toast(t('updChecking'));
+    const res = await get('app.js');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const v = ((await res.text()).match(/APP_VERSION = '([^']+)'/) || [])[1];
+    if (!v) throw new Error('no version');
+    if (v === APP_VERSION) { toast(t('updLatest')); return; }
+    if (!confirm(t('updAvailable', v))) return;
+    toast(t('updLoading'));
+    const got = await Promise.all(APP_FILES.map(async f => { const r = await get(f); if (!r.ok) throw new Error(f); return [f, r]; }));
+    if ('caches' in window) {
+      const c = await caches.open(APP_CACHE);
+      for (const [f, r] of got) await c.put(f, r);
+    }
+    try { sessionStorage.setItem('updated', '1'); } catch (e) { }
+    location.reload();
+  } catch (e) { toast(t('updFail')); }
+  finally { clearTimeout(timer); updating = false; }
+}
+
 /* ---------- резервная копия ---------- */
 async function exportData() {
   const name = `finansy-${today()}.json`;
@@ -1060,6 +1094,7 @@ const ACT = {
   rec: el => openTx(el.dataset.id, true),
   bill: el => openBill(el.dataset.id),
   export: exportData,
+  update: checkUpdate,
   import: () => $('#importFile').click(),
   wipe,
 };
@@ -1096,3 +1131,4 @@ applyRecurring();
 render();
 fetchRates();
 loadPhotos().then(render);
+try { if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); setTimeout(() => toast(t('updDone', APP_VERSION)), 400); } } catch (e) { }

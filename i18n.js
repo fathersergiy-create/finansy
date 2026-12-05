@@ -521,7 +521,7 @@ HELP.ru = [
     <p><b>Восстановить</b> (например, на новом телефоне): Ещё → Резервная копия → <b>Загрузить из копии</b> → выберите самый свежий файл <i>finansy-…json</i>.</p>
     <p>Так же можно перенести данные на компьютер: откройте программу в браузере компьютера и загрузите туда файл копии. Помните, что после этого записи на телефоне и на компьютере живут отдельно.</p>`],
   ['🔄', 'Обновления программы', `
-    <p>Когда программа улучшается, новая версия приходит сама при запуске с интернетом. Если изменения не видны — закройте программу свайпом вверх и откройте снова. Записи при обновлении не теряются.</p>
+    <p>Программа открывается сразу из памяти телефона и не ждёт интернета — даже если связь плохая. Новые версии сами не скачиваются. Чтобы обновить программу: <b>Ещё → Проверить обновления</b> (или Ещё → О программе). Если есть новая версия, программа спросит, скачать ли её, и перезапустится. Номер вашей версии виден там же. Записи при обновлении не теряются.</p>
     <p>Без интернета программа тоже работает.</p>`],
   ['❓', 'Частые вопросы', `
     <p><b>Цифры не совпадают с банком.</b> Проверьте «Начальный остаток» счёта и не забыта ли какая-то операция. Можно просто поправить начальный остаток так, чтобы баланс совпал.</p>
@@ -627,7 +627,7 @@ HELP.uk = [
     <p><b>Відновити</b> (наприклад, на новому телефоні): Ще → Резервна копія → <b>Завантажити з копії</b> → оберіть найсвіжіший файл <i>finansy-…json</i>.</p>
     <p>Так само можна перенести дані на комп’ютер: відкрийте програму в браузері комп’ютера й завантажте туди файл копії. Пам’ятайте, що після цього записи на телефоні й на комп’ютері живуть окремо.</p>`],
   ['🔄', 'Оновлення програми', `
-    <p>Коли програма покращується, нова версія приходить сама під час запуску з інтернетом. Якщо змін не видно — закрийте програму свайпом угору й відкрийте знову. Записи під час оновлення не губляться.</p>
+    <p>Програма відкривається одразу з пам’яті телефона й не чекає інтернету — навіть якщо зв’язок поганий. Нові версії самі не завантажуються. Щоб оновити програму: <b>Ще → Перевірити оновлення</b> (або Ще → Про програму). Якщо є нова версія, програма запитає, чи завантажити її, і перезапуститься. Номер вашої версії видно там же. Записи під час оновлення не губляться.</p>
     <p>Без інтернету програма теж працює.</p>`],
   ['❓', 'Часті запитання', `
     <p><b>Цифри не збігаються з банком.</b> Перевірте «Початковий залишок» рахунку і чи не забута якась операція. Можна просто виправити початковий залишок так, щоб баланс збігся.</p>
@@ -733,7 +733,7 @@ HELP.en = [
     <p><b>Restore</b> (e.g. on a new phone): More → Backup → <b>Restore from backup</b> → choose the newest file <i>finansy-…json</i>.</p>
     <p>You can also move your data to a computer: open the app in the computer’s browser and load the backup file there. Remember that after that, the phone and computer keep separate records.</p>`],
   ['🔄', 'App updates', `
-    <p>When the app is improved, the new version arrives automatically when you open it online. If you don’t see the changes, close the app by swiping up and open it again. Your records are never lost during an update.</p>
+    <p>The app opens instantly from your phone’s memory and doesn’t wait for the internet — even on a poor connection. New versions are not downloaded automatically. To update the app: <b>More → Check for updates</b> (or More → About). If there is a new version, the app asks whether to download it and restarts. Your version number is shown there too. Your records are never lost during an update.</p>
     <p>The app also works offline.</p>`],
   ['❓', 'FAQ', `
     <p><b>The numbers don’t match my bank.</b> Check the account’s “Starting balance” and whether a transaction is missing. You can simply adjust the starting balance so the balance matches.</p>
@@ -839,7 +839,7 @@ HELP.pl = [
     <p><b>Przywracanie</b> (np. na nowym telefonie): Więcej → Kopia zapasowa → <b>Wczytaj z kopii</b> → wybierz najnowszy plik <i>finansy-…json</i>.</p>
     <p>W ten sam sposób można przenieść dane na komputer: otwórz aplikację w przeglądarce komputera i wczytaj tam plik kopii. Pamiętaj, że potem zapisy w telefonie i na komputerze są prowadzone osobno.</p>`],
   ['🔄', 'Aktualizacje aplikacji', `
-    <p>Gdy aplikacja jest ulepszana, nowa wersja przychodzi sama przy uruchomieniu z internetem. Jeśli nie widać zmian — zamknij aplikację przesunięciem w górę i otwórz ponownie. Zapisy przy aktualizacji nie giną.</p>
+    <p>Aplikacja otwiera się od razu z pamięci telefonu i nie czeka na internet — nawet przy słabym zasięgu. Nowe wersje nie pobierają się same. Aby zaktualizować aplikację: <b>Więcej → Sprawdź aktualizacje</b> (albo Więcej → O aplikacji). Jeśli jest nowa wersja, aplikacja zapyta, czy ją pobrać, i uruchomi się ponownie. Numer Twojej wersji widać tam samo. Zapisy przy aktualizacji nie giną.</p>
     <p>Bez internetu aplikacja też działa.</p>`],
   ['❓', 'Częste pytania', `
     <p><b>Liczby nie zgadzają się z bankiem.</b> Sprawdź „Saldo początkowe” konta i czy nie brakuje jakiejś operacji. Można po prostu poprawić saldo początkowe tak, aby saldo się zgadzało.</p>
@@ -987,3 +987,17 @@ Object.assign(I18N.ru, { authorChannel: 'Канал автора в Телегр
 Object.assign(I18N.uk, { authorChannel: 'Канал автора в Телеграм' });
 Object.assign(I18N.en, { authorChannel: 'Author’s Telegram channel' });
 Object.assign(I18N.pl, { authorChannel: 'Kanał autora na Telegramie' });
+
+/* Обновление по кнопке */
+Object.assign(I18N.ru, { updCheck: 'Проверить обновления', updChecking: 'Проверяю обновления…', updLatest: 'У вас последняя версия',
+  updAvailable: v => `Есть новая версия ${v}.\n\nСкачать и перезапустить программу? Ваши записи не пострадают.`, updLoading: 'Скачиваю обновление…',
+  updFail: 'Не удалось связаться с сайтом. Проверьте интернет и попробуйте позже.', updDone: v => `Программа обновлена до версии ${v}` });
+Object.assign(I18N.uk, { updCheck: 'Перевірити оновлення', updChecking: 'Перевіряю оновлення…', updLatest: 'У вас остання версія',
+  updAvailable: v => `Є нова версія ${v}.\n\nЗавантажити й перезапустити програму? Ваші записи не постраждають.`, updLoading: 'Завантажую оновлення…',
+  updFail: 'Не вдалося зв’язатися із сайтом. Перевірте інтернет і спробуйте пізніше.', updDone: v => `Програму оновлено до версії ${v}` });
+Object.assign(I18N.en, { updCheck: 'Check for updates', updChecking: 'Checking for updates…', updLatest: 'You have the latest version',
+  updAvailable: v => `Version ${v} is available.\n\nDownload it and restart the app? Your records will not be affected.`, updLoading: 'Downloading the update…',
+  updFail: 'Could not reach the website. Check your internet connection and try again later.', updDone: v => `The app has been updated to version ${v}` });
+Object.assign(I18N.pl, { updCheck: 'Sprawdź aktualizacje', updChecking: 'Sprawdzam aktualizacje…', updLatest: 'Masz najnowszą wersję',
+  updAvailable: v => `Dostępna jest nowa wersja ${v}.\n\nPobrać ją i uruchomić aplikację ponownie? Twoje zapisy nie ucierpią.`, updLoading: 'Pobieram aktualizację…',
+  updFail: 'Nie udało się połączyć ze stroną. Sprawdź internet i spróbuj później.', updDone: v => `Aplikacja zaktualizowana do wersji ${v}` });

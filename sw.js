@@ -1,8 +1,9 @@
-// Позволяет программе открываться без интернета.
-// Сначала пробуем взять свежую версию с сайта, если сети нет — берём сохранённую.
-// cache: 'no-cache' — всегда спрашивать сайт, не изменился ли файл
-// (иначе телефон до 10 минут показывает старую версию из своей памяти).
-const CACHE = 'finansy-v8';
+// Помощник, который хранит программу в памяти телефона.
+// Программа всегда открывается сразу из памяти — не ждёт интернета.
+// Новая версия скачивается только по кнопке «Проверить обновления»
+// (Ещё → О программе): программа сама кладёт новые файлы в эту же память.
+// Название CACHE больше не меняем — его знает и app.js.
+const CACHE = 'finansy-app';
 const FILES = ['./', './index.html', './i18n.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,10 +19,14 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;   // курсы валют и прочее — напрямую
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;   // курсы валют и прочее — напрямую
+  // проверка и скачивание обновления — всегда с сайта, мимо памяти
+  if (url.searchParams.has('fresh') || req.cache === 'no-store' || req.cache === 'reload') return;
   e.respondWith(
-    fetch(req, { cache: 'no-cache' })
-      .then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return r; })
-      .catch(() => caches.match(req, { ignoreSearch: true }))
+    caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return r;
+    }))
   );
 });
