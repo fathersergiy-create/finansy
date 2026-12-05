@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.05-9';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.05-10';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -319,13 +319,16 @@ function toast(msg) {
   clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
-function txRow(x, showDate) {
+/* persp — счёт, со стороны которого смотрим: перевод с него — «−», на него — «+» */
+function txRow(x, showDate, persp) {
   let icon, title, sub, amt, cls = '';
   const note = x.note ? ' · ' + esc(x.note) : '';
   if (x.type === 'transfer') {
     const c1 = curOf(x.account), c2 = curOf(x.to);
     icon = c1 !== c2 ? '💱' : '🔁'; title = c1 !== c2 ? t('exchange') : t('transfer'); sub = `${esc(accName(x.account))} → ${esc(accName(x.to))}`;
     amt = c1 !== c2 ? `<div style="text-align:right">−${money(x.amount, c1)}<div class="pos">+${money(toAmt(x), c2)}</div></div>` : money(x.amount, c1);
+    if (persp === x.account) amt = '−' + money(x.amount, c1);
+    else if (persp === x.to) { amt = '+' + money(toAmt(x), c2); cls = 'pos'; }
   } else {
     const c = catById(x.category);
     icon = c?.icon || '❔'; title = esc(c?.name || t('noCategory')); sub = esc(accName(x.account));
@@ -434,7 +437,23 @@ function vHome() {
 /* ----- Операции ----- */
 function vOps() {
   let list, h = '';
-  if (ui.filter) {
+  if (ui.filter?.acc) {
+    // операции одного счёта за месяц: всё, что ушло с него и пришло на него
+    const id = ui.filter.acc, a = accById(id), cur = accCur(a);
+    list = S.tx.filter(x => x.date.startsWith(ui.month) && (x.account === id || x.to === id));
+    let inn = 0, out = 0;
+    for (const x of list) {
+      if (x.account === id) { if (x.type === 'income') inn += x.amount; else out += x.amount; }
+      else if (x.to === id) inn += toAmt(x);
+    }
+    h += `<div class="filter"><span>${esc(a?.icon || '')} <b>${esc(a?.name || t('deletedAcc'))}</b></span>
+      <button data-act="clearfilter" aria-label="${t('clearFilter')}">✕</button></div>`;
+    h += monthNav(monthLabel(ui.month), 'ops');
+    h += `<div class="card"><div class="row"><span class="grow sub">${t('accIn')}</span><b class="pos">+${money(inn, cur)}</b></div>
+      <div class="row" style="margin-top:4px"><span class="grow sub">${t('accOut')}</span><b>−${money(out, cur)}</b></div>
+      <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><span class="grow">${t('balanceNow')}</span>
+      <b>${money(balances()[id] || 0, cur)}</b></div></div>`;
+  } else if (ui.filter) {
     const c = catById(ui.filter.cat);
     list = S.tx.filter(x => x.date.startsWith(ui.filter.prefix) && x.category === ui.filter.cat);
     h += `<div class="filter"><span>${c?.icon || ''} <b>${esc(c?.name || '')}</b> · ${periodLabel(ui.filter.prefix)}</span>
@@ -445,14 +464,14 @@ function vOps() {
   }
   if (!list.length) return h + `<div class="empty">${t('noOps')}</div>`;
   const sum = list.reduce((s, x) => s + (x.type === 'income' ? txMain(x) : x.type === 'expense' ? -txMain(x) : 0), 0);
-  if (ui.filter) h += `<div class="card row"><span class="grow sub">${t('sumTotal')}</span><b>${money(Math.abs(sum))}</b></div>`;
+  if (ui.filter?.cat) h += `<div class="card row"><span class="grow sub">${t('sumTotal')}</span><b>${money(Math.abs(sum))}</b></div>`;
   let day = '', dayItems = [];
   const flush = () => {
     if (!dayItems.length) return;
     h += `<div class="daylabel"><span>${dayLabel(day)}</span></div><div class="list">${dayItems.join('')}</div>`;
     dayItems = [];
   };
-  for (const x of sortTx(list)) { if (x.date !== day) { flush(); day = x.date; } dayItems.push(txRow(x)); }
+  for (const x of sortTx(list)) { if (x.date !== day) { flush(); day = x.date; } dayItems.push(txRow(x, false, ui.filter?.acc)); }
   flush();
   return h;
 }
@@ -904,6 +923,7 @@ function openAccount(id) {
   const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false, currency: S.currency };
   const used = ex ? S.tx.some(x => x.account === id || x.to === id) || S.recurring.some(r => r.account === id || r.to === id) : false;
   const sh = modal(`${head(ex ? t('account') : t('newAccount'))}
+    ${ex ? `<button class="ghost wide" data-accops style="margin:0 0 12px">📋 ${t('accOps')}</button>` : ''}
     <label class="field"><span>${t('name')}</span><input id="a-name" value="${esc(a.name)}" placeholder="${t('accPh')}"></label>
     <label class="field"><span>${t('icon')}</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
     ${iconPicker('a-icon', a.icon)}
@@ -915,6 +935,8 @@ function openAccount(id) {
     ${ex ? `<label class="field"><span>${t('hideAcc')}</span><input type="checkbox" id="a-arch" ${a.archived ? 'checked' : ''}></label>
       <button class="danger wide" data-del>${t('delAcc')}</button>` : ''}`);
   bindIcons(sh);
+  const ao = sh.querySelector('[data-accops]');
+  if (ao) ao.onclick = () => { closeModal(); ui.tab = 'ops'; ui.sub = null; ui.month = thisMonth(); ui.filter = { acc: id }; render(); scrollTo(0, 0); };
   sh.querySelector('#a-group').onchange = e => { sh.querySelector('#a-ex-row').hidden = e.target.value === 'savings'; };
   sh.querySelector('[data-save]').onclick = () => {
     const name = sh.querySelector('#a-name').value.trim();

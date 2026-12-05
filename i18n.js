@@ -1001,3 +1001,18 @@ Object.assign(I18N.en, { updCheck: 'Check for updates', updChecking: 'Checking f
 Object.assign(I18N.pl, { updCheck: 'Sprawdź aktualizacje', updChecking: 'Sprawdzam aktualizacje…', updLatest: 'Masz najnowszą wersję',
   updAvailable: v => `Dostępna jest nowa wersja ${v}.\n\nPobrać ją i uruchomić aplikację ponownie? Twoje zapisy nie ucierpią.`, updLoading: 'Pobieram aktualizację…',
   updFail: 'Nie udało się połączyć ze stroną. Sprawdź internet i spróbuj później.', updDone: v => `Aplikacja zaktualizowana do wersji ${v}` });
+
+/* Операции по одному счёту */
+Object.assign(I18N.ru, { accOps: 'Операции по счёту', accIn: 'Пришло за месяц', accOut: 'Ушло за месяц', balanceNow: 'Остаток сейчас' });
+Object.assign(I18N.uk, { accOps: 'Операції за рахунком', accIn: 'Надійшло за місяць', accOut: 'Витрачено за місяць', balanceNow: 'Залишок зараз' });
+Object.assign(I18N.en, { accOps: 'Account transactions', accIn: 'In this month', accOut: 'Out this month', balanceNow: 'Current balance' });
+Object.assign(I18N.pl, { accOps: 'Operacje na koncie', accIn: 'Wpływy w miesiącu', accOut: 'Wydatki w miesiącu', balanceNow: 'Saldo teraz' });
+{
+  const more = {
+    ru: '<p><b>Операции одного счёта</b> — например, если сумма на карте не сходится с банком: нажмите на этот счёт (на главном или в Ещё → Счета) → <b>«Операции по счёту»</b>. Видно всё, что пришло на счёт и ушло с него за месяц, и остаток сейчас. Стрелки ‹ › переключают месяц, крестик ✕ возвращает к обычному списку.</p>',
+    uk: '<p><b>Операції одного рахунку</b> — наприклад, якщо сума на картці не сходиться з банком: натисніть на цей рахунок (на головному або в Ще → Рахунки) → <b>«Операції за рахунком»</b>. Видно все надходження й витрати рахунку за місяць і залишок зараз. Стрілки ‹ › перемикають місяць, хрестик ✕ повертає до звичайного списку.</p>',
+    en: '<p><b>One account’s transactions</b> — for example, when a card balance doesn’t match the bank: tap that account (on the home screen or in More → Accounts) → <b>“Account transactions”</b>. You see everything that came in and went out this month, and the current balance. The ‹ › arrows switch months, the ✕ returns to the full list.</p>',
+    pl: '<p><b>Operacje jednego konta</b> — np. gdy saldo karty nie zgadza się z bankiem: dotknij tego konta (na ekranie głównym lub w Więcej → Konta) → <b>„Operacje na koncie”</b>. Widać wszystkie wpływy i wydatki konta w miesiącu oraz saldo teraz. Strzałki ‹ › zmieniają miesiąc, krzyżyk ✕ wraca do pełnej listy.</p>',
+  };
+  for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
+}
