@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.05-10';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.12-11';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -312,6 +312,7 @@ function render() {
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === ui.tab));
   const v = { home: vHome, ops: vOps, reports: vReports, more: vMore }[ui.tab];
   $('#view').innerHTML = v();
+  if (ui.reorder) document.querySelectorAll('[data-sort]').forEach(initSort);
 }
 
 function toast(msg) {
@@ -567,27 +568,87 @@ function vLang() {
     <span class="grow">${name}</span><span style="color:var(--accent);font-weight:700">${S.lang === code ? '✓' : ''}</span></button>`).join('')}</div>
     <p class="note">${t('langNote')}</p>`;
 }
+/* ----- Изменение порядка: строки перетаскиваются за значок ≡ ----- */
+const sortRow = (id, icon, name) => `<div class="item" data-id="${id}"><span class="ico">${esc(icon)}</span>
+  <span class="grow t">${esc(name)}</span><span class="handle" aria-hidden="true">≡</span></div>`;
+const reorderBar = () => `<div class="row" style="justify-content:flex-end;margin-bottom:4px">
+  <button class="link${ui.reorder ? ' strong' : ''}" data-act="reorder">${ui.reorder ? t('reorderDone') : '↕ ' + t('reorder')}</button></div>
+  ${ui.reorder ? `<p class="note" style="margin-top:0">${t('reorderHint')}</p>` : ''}`;
+/* Новый порядок части списка (одной группы): записываем элементы на их же места в общем списке */
+function applyOrder(arr, ids) {
+  const set = new Set(ids), byId = {}, slots = [];
+  arr.forEach((x, i) => { if (set.has(x.id)) { slots.push(i); byId[x.id] = x; } });
+  const copy = arr.slice();
+  slots.forEach((pos, k) => { copy[pos] = byId[ids[k]]; });
+  return copy;
+}
+const SORT_LISTS = { accounts: 'accounts', categories: 'categories', goals: 'goals' };
+function initSort(list) {
+  list.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('.handle');
+    if (!handle) return;
+    e.preventDefault();
+    const item = handle.closest('[data-id]'), items = [...list.querySelectorAll(':scope > [data-id]')];
+    const from = items.indexOf(item), rects = items.map(x => x.getBoundingClientRect()), hgt = rects[from].height;
+    const y0 = e.clientY; let to = from;
+    item.classList.add('dragging');
+    try { handle.setPointerCapture(e.pointerId); } catch (er) { }
+    const move = ev => {
+      const raw = ev.clientY - y0;   // куда сдвинут палец; сама строка не выходит за края списка
+      const dy = Math.max(rects[0].top - rects[from].top, Math.min(rects[items.length - 1].bottom - rects[from].bottom, raw));
+      item.style.transform = `translateY(${dy}px)`;
+      const mid = rects[from].top + hgt / 2 + raw;
+      to = items.filter((x, i) => i !== from && rects[i].top + rects[i].height / 2 < mid).length;
+      items.forEach((x, i) => {
+        if (i === from) return;
+        x.style.transform = from < i && i <= to ? `translateY(${-hgt}px)` : to <= i && i < from ? `translateY(${hgt}px)` : '';
+      });
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      items.forEach(x => { x.style.transform = ''; });
+      item.classList.remove('dragging');
+      if (to === from) return;
+      const ids = items.map(x => x.dataset.id);
+      ids.splice(to, 0, ids.splice(from, 1)[0]);
+      const key = SORT_LISTS[list.dataset.sort];
+      S[key] = applyOrder(S[key], ids);
+      save(); render();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  });
+}
+
 function vAccounts() {
   const b = balances(); let h = '';
   for (const g of GROUP_IDS) {
     const list = S.accounts.filter(a => a.group === g);
     if (!list.length) continue;
-    h += `<div class="h2">${t(g)}</div><div class="list">` + list.map(a => accRow(a, b, a.archived ? `<div class="sub">${t('hidden')}</div>` : '')).join('') + `</div>`;
+    h += ui.reorder ? `<div class="h2">${t(g)}</div><div class="list" data-sort="accounts">` + list.map(a => sortRow(a.id, a.icon, a.name)).join('') + `</div>`
+      : `<div class="h2">${t(g)}</div><div class="list">` + list.map(a => accRow(a, b, a.archived ? `<div class="sub">${t('hidden')}</div>` : '')).join('') + `</div>`;
   }
-  return h + `<button class="ghost wide" data-act="acc">${t('addAccount')}</button>
+  if (ui.reorder) return reorderBar() + h;
+  return reorderBar() + h + `<button class="ghost wide" data-act="acc">${t('addAccount')}</button>
     <p class="note">${t('accNote')}</p>`;
 }
 function vCategories() {
   const cnt = {}; S.tx.forEach(x => { if (x.category) cnt[x.category] = (cnt[x.category] || 0) + 1; });
+  if (ui.reorder) return reorderBar() + [['expense', t('expenses')], ['income', t('incomes')]].map(([kind, title]) => `<div class="h2">${title}</div><div class="list" data-sort="categories">`
+    + S.categories.filter(c => c.kind === kind).map(c => sortRow(c.id, c.icon, c.name)).join('') + `</div>`).join('');
   const sec = (kind, title) => `<div class="h2">${title}</div><div class="list">` + S.categories.filter(c => c.kind === kind).map(c =>
     `<button class="item" data-act="cat" data-id="${c.id}"><span class="ico">${esc(c.icon)}</span><span class="grow t">${esc(c.name)}</span>
      <span class="sub">${cnt[c.id] || 0}</span></button>`).join('') + `</div>
     <button class="ghost wide" data-act="cat" data-kind="${kind}">${t('add')}</button>`;
-  return sec('expense', t('expenses')) + sec('income', t('incomes'));
+  return reorderBar() + sec('expense', t('expenses')) + sec('income', t('incomes'));
 }
 function vGoals() {
   const b = balances();
-  return S.goals.map(g => goalCard(g, b)).join('') + `<button class="ghost wide" data-act="goal">${t('newGoalBtn')}</button>
+  if (ui.reorder) return reorderBar() + `<div class="list" data-sort="goals">${S.goals.map(g => sortRow(g.id, g.icon, g.name)).join('')}</div>`;
+  return (S.goals.length > 1 ? reorderBar() : '') + S.goals.map(g => goalCard(g, b)).join('') + `<button class="ghost wide" data-act="goal">${t('newGoalBtn')}</button>
     <p class="note">${t('goalsNote')}</p>`;
 }
 function vRecurring() {
@@ -1091,7 +1152,7 @@ function wipe() {
 
 /* ---------- обработка нажатий ---------- */
 const ACT = {
-  tab: el => { ui.tab = el.dataset.v; ui.sub = null; ui.filter = null; render(); scrollTo(0, 0); },
+  tab: el => { ui.tab = el.dataset.v; ui.sub = null; ui.filter = null; ui.reorder = false; render(); scrollTo(0, 0); },
   add: () => openTx(),
   tx: el => openTx(el.dataset.id),
   nav: el => {
@@ -1104,8 +1165,9 @@ const ACT = {
   rep: el => { ui.rep = el.dataset.v; render(); },
   catops: el => { ui.filter = { cat: el.dataset.id, prefix: el.dataset.p }; ui.tab = 'ops'; render(); scrollTo(0, 0); },
   clearfilter: () => { ui.filter = null; render(); },
-  sub: el => { ui.sub = el.dataset.v; render(); scrollTo(0, 0); },
-  back: () => { ui.sub = null; render(); },
+  sub: el => { ui.sub = el.dataset.v; ui.reorder = false; render(); scrollTo(0, 0); },
+  back: () => { ui.sub = null; ui.reorder = false; render(); },
+  reorder: () => { ui.reorder = !ui.reorder; render(); },
   goto: el => { ui.tab = el.dataset.tab; ui.sub = el.dataset.sub || null; render(); scrollTo(0, 0); },
   lang: el => { S.lang = el.dataset.v; applyLang(S.lang); save(); render(); },
   spend: openSpend,

@@ -1016,3 +1016,18 @@ Object.assign(I18N.pl, { accOps: 'Operacje na koncie', accIn: 'Wpływy w miesią
   };
   for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
 }
+
+/* Порядок счетов, категорий и целей */
+Object.assign(I18N.ru, { reorder: 'Изменить порядок', reorderDone: 'Готово', reorderHint: 'Перетащите строку за значок ≡ вверх или вниз. Новый порядок будет и на главном экране, и в списках выбора.' });
+Object.assign(I18N.uk, { reorder: 'Змінити порядок', reorderDone: 'Готово', reorderHint: 'Перетягніть рядок за значок ≡ вгору або вниз. Новий порядок буде і на головному екрані, і в списках вибору.' });
+Object.assign(I18N.en, { reorder: 'Reorder', reorderDone: 'Done', reorderHint: 'Drag a row by the ≡ handle up or down. The new order is used on the home screen and in all pickers.' });
+Object.assign(I18N.pl, { reorder: 'Zmień kolejność', reorderDone: 'Gotowe', reorderHint: 'Przeciągnij wiersz za znaczek ≡ w górę lub w dół. Nowa kolejność będzie na ekranie głównym i na listach wyboru.' });
+{
+  const more = {
+    ru: '<p><b>Порядок строк</b> (например, чтобы «Путешествия» стояли последними): Ещё → Счета → <b>«↕ Изменить порядок»</b>, перетащите строку за значок ≡ и нажмите «Готово». Так же меняется порядок категорий и целей.</p>',
+    uk: '<p><b>Порядок рядків</b> (наприклад, щоб «Подорожі» стояли останніми): Ще → Рахунки → <b>«↕ Змінити порядок»</b>, перетягніть рядок за значок ≡ і натисніть «Готово». Так само змінюється порядок категорій і цілей.</p>',
+    en: '<p><b>Row order</b> (for example, to put “Travel” last): More → Accounts → <b>“↕ Reorder”</b>, drag a row by the ≡ handle and tap “Done”. Categories and goals are reordered the same way.</p>',
+    pl: '<p><b>Kolejność wierszy</b> (np. aby „Podróże” były na końcu): Więcej → Konta → <b>„↕ Zmień kolejność”</b>, przeciągnij wiersz za znaczek ≡ i dotknij „Gotowe”. Tak samo zmienia się kolejność kategorii i celów.</p>',
+  };
+  for (const l in more) { const sec = HELP[l].find(x => x[0] === '🏷️'); if (sec) sec[2] += more[l]; }
+}
