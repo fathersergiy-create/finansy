@@ -1031,3 +1031,14 @@ Object.assign(I18N.pl, { reorder: 'Zmień kolejność', reorderDone: 'Gotowe', r
   };
   for (const l in more) { const sec = HELP[l].find(x => x[0] === '🏷️'); if (sec) sec[2] += more[l]; }
 }
+
+/* Итог за день в списке операций */
+{
+  const more = {
+    ru: '<p>Справа от каждой даты — <b>итог за день</b>: сколько пришло (+) и сколько потрачено (−). В «Операциях по счёту» итог считается по этому счёту, вместе с переводами, — его удобно сверять с банковским приложением день за днём.</p>',
+    uk: '<p>Праворуч від кожної дати — <b>підсумок за день</b>: скільки надійшло (+) і скільки витрачено (−). В «Операціях за рахунком» підсумок рахується за цим рахунком, разом із переказами, — його зручно звіряти з банківським застосунком день за днем.</p>',
+    en: '<p>Next to each date is the <b>day total</b>: money in (+) and money out (−). In “Account operations” the total is for that account, transfers included, so you can check it against your banking app day by day.</p>',
+    pl: '<p>Obok każdej daty jest <b>suma dnia</b>: ile wpłynęło (+) i ile wydano (−). W „Operacjach na koncie” suma liczy się dla tego konta, razem z przelewami — łatwo porównać ją z aplikacją banku dzień po dniu.</p>',
+  };
+  for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
+}

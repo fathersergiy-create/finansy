@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.12-11';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.15-12';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -466,13 +466,25 @@ function vOps() {
   if (!list.length) return h + `<div class="empty">${t('noOps')}</div>`;
   const sum = list.reduce((s, x) => s + (x.type === 'income' ? txMain(x) : x.type === 'expense' ? -txMain(x) : 0), 0);
   if (ui.filter?.cat) h += `<div class="card row"><span class="grow sub">${t('sumTotal')}</span><b>${money(Math.abs(sum))}</b></div>`;
-  let day = '', dayItems = [];
+  // Итог за день справа от даты: сколько пришло и сколько ушло.
+  // По одному счёту — в валюте счёта и с переводами (как в банке), иначе — доходы и расходы в основной валюте.
+  const accId = ui.filter?.acc, dayCur = accId ? accCur(accById(accId)) : undefined;
+  let day = '', dayItems = [], dIn = 0, dOut = 0;
   const flush = () => {
     if (!dayItems.length) return;
-    h += `<div class="daylabel"><span>${dayLabel(day)}</span></div><div class="list">${dayItems.join('')}</div>`;
-    dayItems = [];
+    const tot = [dIn ? `<span class="pos">+${money(dIn, dayCur)}</span>` : '', dOut ? `<span>−${money(dOut, dayCur)}</span>` : ''].filter(Boolean).join(' ');
+    h += `<div class="daylabel"><span>${dayLabel(day)}</span><span class="daytot">${tot}</span></div><div class="list">${dayItems.join('')}</div>`;
+    dayItems = []; dIn = 0; dOut = 0;
   };
-  for (const x of sortTx(list)) { if (x.date !== day) { flush(); day = x.date; } dayItems.push(txRow(x, false, ui.filter?.acc)); }
+  for (const x of sortTx(list)) {
+    if (x.date !== day) { flush(); day = x.date; }
+    dayItems.push(txRow(x, false, accId));
+    if (accId) {
+      if (x.account === accId) { if (x.type === 'income') dIn += x.amount; else dOut += x.amount; }
+      else if (x.to === accId) dIn += toAmt(x);
+    } else if (x.type === 'income') dIn += txMain(x);
+    else if (x.type === 'expense') dOut += txMain(x);
+  }
   flush();
   return h;
 }
