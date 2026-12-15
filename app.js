@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.15-12';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.15-13';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -59,6 +59,8 @@ function rate(cur) {
 }
 /* Перевести сумму из валюты cur в основную */
 const conv = (c, cur) => { const r = rate(cur); return r == null ? 0 : Math.round((c || 0) * r); };
+/* Покупка в другой валюте: сколько примерно спишут со счёта в его валюте. 0 — курс неизвестен */
+const estCharge = (amt, fromCur, toCur) => { const a = rate(fromCur), b = rate(toCur); return amt > 0 && a && b ? Math.round(amt * a / b) : 0; };
 const missingRates = () => [...new Set(S.accounts.filter(a => !a.archived).map(accCur))].filter(c => rate(c) == null);
 async function fetchRates(force) {
   const r = S.rates || (S.rates = { nbp: {}, manual: {}, date: null, fetched: 0 });
@@ -333,7 +335,8 @@ function txRow(x, showDate, persp) {
   } else {
     const c = catById(x.category);
     icon = c?.icon || '❔'; title = esc(c?.name || t('noCategory')); sub = esc(accName(x.account));
-    amt = (x.type === 'income' ? '+' : '−') + money(x.amount, curOf(x.account)); cls = x.type === 'income' ? 'pos' : '';
+    if (x.origCur && x.origAmt) sub += ' · ' + money(x.origAmt, x.origCur);
+    amt = (x.est ? '≈ ' : '') + (x.type === 'income' ? '+' : '−') + money(x.amount, curOf(x.account)); cls = x.type === 'income' ? 'pos' : '';
   }
   if (x.photo) title += ' 📷';
   const d = showDate ? shortDate(x.date) + ' · ' : '';
@@ -779,6 +782,7 @@ function openTx(id, isRec, opt = {}) {
 
   const grab = sh => {
     o.amount = parseAmt(sh.querySelector('#f-amount').value);
+    const fo = sh.querySelector('#f-orig'); if (fo) { o.origAmt = parseAmt(fo.value) || null; o.origCur = sh.querySelector('#f-ocur').value; }
     o.account = sh.querySelector('#f-acc').value;
     const to = sh.querySelector('#f-to'); if (to) o.to = to.value;
     const at = sh.querySelector('#f-amount-to'); if (at) o.amountTo = parseAmt(at.value) || null;
@@ -794,10 +798,22 @@ function openTx(id, isRec, opt = {}) {
     // примерная сумма «получено» по текущему курсу
     const r1 = rate(c1), r2 = rate(c2);
     const est = fx && o.amount > 0 && r1 && r2 ? Math.round(o.amount * r1 / r2) : 0;
+    // оплата в другой валюте (например, 5,30 $ с карты в злотых): только для расходов и доходов
+    const payFx = o.type !== 'transfer' && !isRec && !!o.origCur;
+    const pfEst = payFx ? estCharge(o.origAmt, o.origCur, c1) : 0, pfRate = payFx ? estCharge(100, o.origCur, c1) : 0;
+    const payBlock = o.type === 'transfer' || isRec ? '' : !payFx
+      ? `<button type="button" class="link" data-payfx style="display:block;margin:-6px auto 8px;font-size:15px">💱 ${t('payOther')}</button>`
+      : `<div class="label">${t('paidAmt')}</div>
+        <div class="payfx"><input class="amount" id="f-orig" inputmode="decimal" autocomplete="off" placeholder="${zero()}" value="${amtInput(o.origAmt)}">
+          <select id="f-ocur">${CURRENCIES.filter(c => c !== c1 || c === o.origCur).map(c => `<option value="${c}" ${c === o.origCur ? 'selected' : ''}>${c} ${curSymbol(c)}</option>`).join('')}</select></div>
+        <div class="label">${t('chargedAmt', curSymbol(c1))}</div>`;
+    const payNote = payFx ? `<p class="note" style="margin-top:-4px">${pfRate ? t('payRate', curSymbol(o.origCur), money(pfRate, c1)) + ' ' + t('payNote') : t('payNoRate')}</p>
+      <button type="button" class="link" data-payfx style="display:block;margin:-4px auto 8px;font-size:15px">✕ ${t('payOtherOff')}</button>` : '';
     const sh = modal(`${head(ex ? (isRec ? t('recEdit') : t('edit')) : opt.preset ? t('payBillT') : (isRec ? t('recNew') : t('txNew')))}
       <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${o.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
-      ${fx ? `<div class="label">${t('gave')}</div>` : ''}
-      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="${zero()} ${curSymbol(c1)}" value="${amtInput(o.amount)}">
+      ${fx ? `<div class="label">${t('gave')}</div>` : ''}${payFx ? payBlock : ''}
+      <input class="amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="${payFx ? '≈ ' + (pfEst ? amtInput(pfEst) : zero()) : zero()} ${curSymbol(c1)}" value="${payFx && o.est ? '' : amtInput(o.amount)}">
+      ${payFx ? payNote : payBlock}
       ${o.type !== 'transfer' ? `<div class="label">${o.type === 'income' ? t('incFrom') : t('category')}</div>
         <div class="chips">${cats.map(c => `<button data-cat="${c.id}" class="chip ${o.category === c.id ? 'on' : ''}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>` : ''}
       <label class="field"><span>${o.type === 'income' ? t('toAcc') : o.type === 'transfer' ? t('from') : t('fromAcc')}</span>${accSelect('f-acc', o.account)}</label>
@@ -823,6 +839,18 @@ function openTx(id, isRec, opt = {}) {
     });
     // при смене счёта может смениться валюта — перерисовать окно
     ['#f-acc', '#f-to'].forEach(s => { const el = sh.querySelector(s); if (el) el.onchange = () => { grab(sh); draw(); }; });
+    const pf = sh.querySelector('[data-payfx]');
+    if (pf) pf.onclick = () => {
+      grab(sh);
+      if (payFx) { o.origCur = null; o.origAmt = null; o.est = false; }
+      else { o.origCur = S.lastPayCur && S.lastPayCur !== c1 ? S.lastPayCur : (c1 === 'USD' ? 'EUR' : 'USD'); o.amount = 0; o.est = true; }
+      draw(); setTimeout(() => sh.querySelector(payFx ? '#f-amount' : '#f-orig')?.focus(), 50);
+    };
+    if (payFx) {   // подсказка «≈ сколько спишут» меняется по мере ввода
+      const fo = sh.querySelector('#f-orig'), fc = sh.querySelector('#f-ocur');
+      const upd = () => { const e = estCharge(parseAmt(fo.value), fc.value, c1); sh.querySelector('#f-amount').placeholder = `≈ ${e ? amtInput(e) : zero()} ${curSymbol(c1)}`; };
+      fo.oninput = upd; fc.onchange = () => { grab(sh); draw(); };
+    }
     const fa = sh.querySelector('#f-amount');
     if (fx && r1 && r2) fa.oninput = () => {   // подсказка «≈ сколько получите» меняется по мере ввода
       const v = parseAmt(fa.value);
@@ -830,6 +858,13 @@ function openTx(id, isRec, opt = {}) {
     };
     sh.querySelector('[data-save]').onclick = () => {
       grab(sh);
+      if (o.type === 'transfer' || isRec || !o.origCur) { o.origCur = null; o.origAmt = null; o.est = false; }
+      else {
+        if (!(o.origAmt > 0)) return toast(t('enterPaid'));
+        if (o.amount > 0) o.est = false;   // вписана точная сумма из банка
+        else { o.amount = estCharge(o.origAmt, o.origCur, curOf(o.account)); o.est = true; if (!o.amount) return toast(t('enterCharged')); }
+        S.lastPayCur = o.origCur;
+      }
       if (!(o.amount > 0)) return toast(t('enterAmount'));
       if (o.type !== 'transfer' && !o.category) return toast(t('chooseCat'));
       if (o.type === 'transfer' && o.to === o.account) return toast(t('diffAccs'));

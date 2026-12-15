@@ -1042,3 +1042,26 @@ Object.assign(I18N.pl, { reorder: 'Zmień kolejność', reorderDone: 'Gotowe', r
   };
   for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
 }
+
+/* Оплата в другой валюте в одной операции */
+Object.assign(I18N.ru, { payOther: 'Оплата в другой валюте', payOtherOff: 'Без другой валюты', paidAmt: 'Сумма покупки', chargedAmt: c => `Списано со счёта, ${c}`,
+  payRate: (a, b) => `Курс НБП: 1 ${a} ≈ ${b}.`, payNote: 'Пока банк не показал точную сумму — оставьте поле пустым: программа посчитает по курсу и пометит сумму знаком ≈. Потом откройте операцию и впишите сумму из банка.',
+  payNoRate: 'Курс этой валюты неизвестен — впишите, сколько списано со счёта.', enterPaid: 'Впишите сумму покупки', enterCharged: 'Курс неизвестен — впишите, сколько списано' });
+Object.assign(I18N.uk, { payOther: 'Оплата в іншій валюті', payOtherOff: 'Без іншої валюти', paidAmt: 'Сума покупки', chargedAmt: c => `Списано з рахунку, ${c}`,
+  payRate: (a, b) => `Курс НБП: 1 ${a} ≈ ${b}.`, payNote: 'Поки банк не показав точну суму — залиште поле порожнім: програма порахує за курсом і позначить суму знаком ≈. Потім відкрийте операцію і впишіть суму з банку.',
+  payNoRate: 'Курс цієї валюти невідомий — впишіть, скільки списано з рахунку.', enterPaid: 'Впишіть суму покупки', enterCharged: 'Курс невідомий — впишіть, скільки списано' });
+Object.assign(I18N.en, { payOther: 'Paid in another currency', payOtherOff: 'No other currency', paidAmt: 'Purchase amount', chargedAmt: c => `Charged to account, ${c}`,
+  payRate: (a, b) => `NBP rate: 1 ${a} ≈ ${b}.`, payNote: 'Until the bank shows the exact amount, leave this empty: the app will use the rate and mark the amount with ≈. Later, open the operation and enter the amount from the bank.',
+  payNoRate: 'The rate for this currency is unknown — enter how much was charged.', enterPaid: 'Enter the purchase amount', enterCharged: 'Rate unknown — enter the charged amount' });
+Object.assign(I18N.pl, { payOther: 'Płatność w innej walucie', payOtherOff: 'Bez innej waluty', paidAmt: 'Kwota zakupu', chargedAmt: c => `Pobrano z konta, ${c}`,
+  payRate: (a, b) => `Kurs NBP: 1 ${a} ≈ ${b}.`, payNote: 'Dopóki bank nie pokaże dokładnej kwoty — zostaw pole puste: aplikacja policzy po kursie i oznaczy kwotę znakiem ≈. Potem otwórz operację i wpisz kwotę z banku.',
+  payNoRate: 'Kurs tej waluty jest nieznany — wpisz, ile pobrano z konta.', enterPaid: 'Wpisz kwotę zakupu', enterCharged: 'Kurs nieznany — wpisz pobraną kwotę' });
+{
+  const more = {
+    ru: '<p><b>Покупка в другой валюте</b> (например, 5,30 $ с карты в злотых): в новой операции нажмите <b>«💱 Оплата в другой валюте»</b>, впишите 5,30 и выберите $. Если банк ещё не показал сумму в злотых, поле «Списано со счёта» оставьте пустым: программа посчитает по курсу НБП и поставит знак ≈. Когда банк спишет точную сумму, откройте операцию и впишите её — знак ≈ исчезнет.</p>',
+    uk: '<p><b>Покупка в іншій валюті</b> (наприклад, 5,30 $ з картки в злотих): у новій операції натисніть <b>«💱 Оплата в іншій валюті»</b>, впишіть 5,30 і виберіть $. Якщо банк ще не показав суму в злотих, поле «Списано з рахунку» залиште порожнім: програма порахує за курсом НБП і поставить знак ≈. Коли банк спише точну суму, відкрийте операцію і впишіть її — знак ≈ зникне.</p>',
+    en: '<p><b>Purchase in another currency</b> (e.g. $5.30 from a PLN card): in a new operation tap <b>“💱 Paid in another currency”</b>, enter 5.30 and choose $. If the bank has not shown the PLN amount yet, leave “Charged to account” empty: the app uses the NBP rate and marks it with ≈. When the bank charges the exact amount, open the operation and enter it — the ≈ disappears.</p>',
+    pl: '<p><b>Zakup w innej walucie</b> (np. 5,30 $ z karty w złotych): w nowej operacji dotknij <b>„💱 Płatność w innej walucie”</b>, wpisz 5,30 i wybierz $. Jeśli bank nie pokazał jeszcze kwoty w złotych, pole „Pobrano z konta” zostaw puste: aplikacja policzy po kursie NBP i oznaczy kwotę znakiem ≈. Gdy bank pobierze dokładną kwotę, otwórz operację i wpisz ją — znak ≈ zniknie.</p>',
+  };
+  for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
+}
