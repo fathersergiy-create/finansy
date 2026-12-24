@@ -5,7 +5,7 @@
    Все надписи — в i18n.js (русский, украинский, английский, польский).
    ===================================================================== */
 const KEY = 'my-finance-v1';
-const APP_VERSION = '2026.12.15-13';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
+const APP_VERSION = '2026.12.24-14';   // меняется при каждом обновлении — видно внизу экрана «Ещё»
 /* Об авторе — показывается в «Ещё → О программе». Пустые поля не показываются.
    telegram — имя пользователя без @, channel — адрес канала без @, email — адрес почты. */
 const AUTHOR = { name: 'Serhii S.', telegram: 'sonus_divisor', channel: 'sonusdivisor', channelName: 'Sonus Divisor', email: '' };
@@ -213,9 +213,9 @@ function fixData() {
   S.accounts.forEach(a => { if (!a.currency) a.currency = S.currency; });
   applyLang(S.lang);
 }
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
-  catch (e) { alert(t('saveFail', e.message)); }
+function save(state = S) {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch (e) { alert(t('saveFail', e.message)); return false; }
 }
 
 /* ---------- расчёты ---------- */
@@ -1026,12 +1026,64 @@ function openSpend() {
   sh.querySelector('[data-goto-rec]').onclick = () => { closeModal(); ui.tab = 'more'; ui.sub = 'recurring'; render(); scrollTo(0, 0); };
 }
 
+function openReconcile(id) {
+  const account = accById(id), cur = accCur(account), before = balances()[id];
+  const sh = modal(`<div class="sheet-head"><b>${t('reconcile')}</b><button class="link" data-x>${t('cancel')}</button></div>
+    <div class="card"><b>${esc(account.name)} · ${esc(cur)}</b>
+      <div class="row" style="margin-top:10px"><span class="grow sub">${t('recorded')}</span><b>${money(before,cur)}</b></div></div>
+    <label class="label" for="actual">${t('actual')} (${esc(cur)})</label>
+    <input id="actual" class="amount" inputmode="decimal" autocomplete="off" placeholder="${zero()}">
+    <div class="card" aria-live="polite" id="difference" hidden></div>
+    <label class="field"><span>${t('note')}</span><input id="adjust-note" placeholder="${t('optional')}"></label>
+    <p class="note">${t('reconcileHint')}</p>
+    <button class="btn wide" data-adjust disabled>${t('adjust')}</button>`);
+  const input = sh.querySelector('#actual'), preview = sh.querySelector('#difference'), button = sh.querySelector('[data-adjust]');
+  function update() {
+    const raw = input.value.trim();
+    const actual = /^-?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(raw) ? parseAmt(raw) : NaN;
+    const delta = actual - before;
+    const valid = Number.isSafeInteger(actual) && Number.isSafeInteger(delta);
+    button.disabled = !valid || !delta;
+    button.style.opacity = button.disabled ? '.45' : '1';
+    preview.hidden = !raw;
+    preview.className = 'card';
+    if (button.disabled) {
+      preview.textContent = valid ? t('matches') : t('checkSum');
+      return;
+    }
+    const type = delta < 0 ? 'expense' : 'income';
+    const key = 'adjust_' + type, name = t(key);
+    const cat = S.categories.find(c => c.kind === type && c.id === key)
+      || S.categories.find(c => c.kind === type && c.name === name)
+      || { id: key, name, kind: type, icon: '⚖️' };
+    preview.classList.add(delta < 0 ? 'neg' : 'pos');
+    preview.textContent = cat.name + ' ' + (delta > 0 ? '+' : '−') + money(Math.abs(delta),cur);
+    return {delta, type, cat, actual};
+  }
+  input.oninput = update;
+  update();
+  button.onclick = () => {
+    const change = update();
+    if (!change || !sh.isConnected) return;
+    const {delta, type, cat, actual} = change;
+    if (balances()[id] !== before) return openReconcile(id);
+    if (!confirm([account.name, money(before,cur) + ' → ' + money(actual,cur), preview.textContent, t('adjust') + '?'].join('\n'))) return;
+    const tx = {id: uid(), created: Date.now(), date: today(), account: id, type, amount: Math.abs(delta),
+      category: cat.id, note: sh.querySelector('#adjust-note').value.trim() || t('reconcile')};
+    const next = {...S, categories: S.categories.includes(cat) ? S.categories : [...S.categories,cat], tx: [...S.tx,tx]};
+    if (!save(next)) return;
+    S = next;
+    closeModal(); render(); toast(t('matches'));
+  };
+}
+
 function openAccount(id) {
   const ex = id ? accById(id) : null;
   const a = ex ? { ...ex } : { name: '', group: 'card', icon: '💳', start: 0, archived: false, currency: S.currency };
   const used = ex ? S.tx.some(x => x.account === id || x.to === id) || S.recurring.some(r => r.account === id || r.to === id) : false;
   const sh = modal(`${head(ex ? t('account') : t('newAccount'))}
-    ${ex ? `<button class="ghost wide" data-accops style="margin:0 0 12px">📋 ${t('accOps')}</button>` : ''}
+    ${ex ? `<button class="ghost wide" data-accops style="margin-top:0">📋 ${t('accOps')}</button>
+      <button class="ghost wide" data-reconcile style="margin-bottom:12px">⚖️ ${t('reconcile')}</button>` : ''}
     <label class="field"><span>${t('name')}</span><input id="a-name" value="${esc(a.name)}" placeholder="${t('accPh')}"></label>
     <label class="field"><span>${t('icon')}</span><input id="a-icon" value="${esc(a.icon)}" maxlength="4"></label>
     ${iconPicker('a-icon', a.icon)}
@@ -1044,6 +1096,7 @@ function openAccount(id) {
       <button class="danger wide" data-del>${t('delAcc')}</button>` : ''}`);
   bindIcons(sh);
   const ao = sh.querySelector('[data-accops]');
+  if (ex) sh.querySelector('[data-reconcile]').onclick = () => openReconcile(id);
   if (ao) ao.onclick = () => { closeModal(); ui.tab = 'ops'; ui.sub = null; ui.month = thisMonth(); ui.filter = { acc: id }; render(); scrollTo(0, 0); };
   sh.querySelector('#a-group').onchange = e => { sh.querySelector('#a-ex-row').hidden = e.target.value === 'savings'; };
   sh.querySelector('[data-save]').onclick = () => {

@@ -524,7 +524,7 @@ HELP.ru = [
     <p>Программа открывается сразу из памяти телефона и не ждёт интернета — даже если связь плохая. Новые версии сами не скачиваются. Чтобы обновить программу: <b>Ещё → Проверить обновления</b> (или Ещё → О программе). Если есть новая версия, программа спросит, скачать ли её, и перезапустится. Номер вашей версии виден там же. Записи при обновлении не теряются.</p>
     <p>Без интернета программа тоже работает.</p>`],
   ['❓', 'Частые вопросы', `
-    <p><b>Цифры не совпадают с банком.</b> Проверьте «Начальный остаток» счёта и не забыта ли какая-то операция. Можно просто поправить начальный остаток так, чтобы баланс совпал.</p>
+    <p><b>Цифры не совпадают с банком.</b> Проверьте «Начальный остаток» счёта и не забыта ли какая-то операция. Если расхождение осталось, откройте счёт и нажмите «Сверить остаток». Введите всю сумму, которая есть сейчас. Проверьте разницу и нажмите «Выровнять остаток». Если позже найдёте причину, исправьте эту операцию в списке, чтобы не учесть разницу дважды.</p>
     <p><b>Мне вернули деньги за покупку.</b> Проще всего найти ту покупку и уменьшить сумму (или удалить её). Или записать доход «Прочие доходы».</p>
     <p><b>Оплатил одной покупкой продукты и лекарства.</b> Запишите две операции: одну в «Продукты», другую в «Медицину».</p>
     <p><b>Нет нужной категории.</b> Ещё → Категории → «+ Добавить».</p>`],
@@ -630,7 +630,7 @@ HELP.uk = [
     <p>Програма відкривається одразу з пам’яті телефона й не чекає інтернету — навіть якщо зв’язок поганий. Нові версії самі не завантажуються. Щоб оновити програму: <b>Ще → Перевірити оновлення</b> (або Ще → Про програму). Якщо є нова версія, програма запитає, чи завантажити її, і перезапуститься. Номер вашої версії видно там же. Записи під час оновлення не губляться.</p>
     <p>Без інтернету програма теж працює.</p>`],
   ['❓', 'Часті запитання', `
-    <p><b>Цифри не збігаються з банком.</b> Перевірте «Початковий залишок» рахунку і чи не забута якась операція. Можна просто виправити початковий залишок так, щоб баланс збігся.</p>
+    <p><b>Цифри не збігаються з банком.</b> Перевірте «Початковий залишок» рахунку і чи не забута якась операція. Якщо розбіжність залишилася, відкрийте рахунок і натисніть «Звірити залишок». Введіть усю наявну суму, перевірте різницю й натисніть «Вирівняти залишок». Якщо згодом знайдете причину, виправте цю операцію, щоб не врахувати різницю двічі.</p>
     <p><b>Мені повернули гроші за покупку.</b> Найпростіше знайти ту покупку й зменшити суму (або видалити її). Або записати дохід «Інші доходи».</p>
     <p><b>Оплатив однією покупкою продукти й ліки.</b> Запишіть дві операції: одну в «Продукти», іншу в «Медицину».</p>
     <p><b>Немає потрібної категорії.</b> Ще → Категорії → «+ Додати».</p>`],
@@ -736,7 +736,7 @@ HELP.en = [
     <p>The app opens instantly from your phone’s memory and doesn’t wait for the internet — even on a poor connection. New versions are not downloaded automatically. To update the app: <b>More → Check for updates</b> (or More → About). If there is a new version, the app asks whether to download it and restarts. Your version number is shown there too. Your records are never lost during an update.</p>
     <p>The app also works offline.</p>`],
   ['❓', 'FAQ', `
-    <p><b>The numbers don’t match my bank.</b> Check the account’s “Starting balance” and whether a transaction is missing. You can simply adjust the starting balance so the balance matches.</p>
+    <p><b>The numbers don’t match my bank.</b> Check the account’s “Starting balance” and whether a transaction is missing. If the balance still differs, open the account and tap “Reconcile balance”. Enter the full amount you have now, check the difference and tap “Adjust balance”. If you find the cause later, edit that transaction to avoid counting the difference twice.</p>
     <p><b>I got a refund.</b> The easiest way is to find that purchase and reduce the amount (or delete it). Or record it as “Other income”.</p>
     <p><b>I paid for groceries and medicine in one purchase.</b> Record two transactions: one in “Groceries”, the other in “Health”.</p>
     <p><b>The category I need is missing.</b> More → Categories → “+ Add”.</p>`],
@@ -842,7 +842,7 @@ HELP.pl = [
     <p>Aplikacja otwiera się od razu z pamięci telefonu i nie czeka na internet — nawet przy słabym zasięgu. Nowe wersje nie pobierają się same. Aby zaktualizować aplikację: <b>Więcej → Sprawdź aktualizacje</b> (albo Więcej → O aplikacji). Jeśli jest nowa wersja, aplikacja zapyta, czy ją pobrać, i uruchomi się ponownie. Numer Twojej wersji widać tam samo. Zapisy przy aktualizacji nie giną.</p>
     <p>Bez internetu aplikacja też działa.</p>`],
   ['❓', 'Częste pytania', `
-    <p><b>Liczby nie zgadzają się z bankiem.</b> Sprawdź „Saldo początkowe” konta i czy nie brakuje jakiejś operacji. Można po prostu poprawić saldo początkowe tak, aby saldo się zgadzało.</p>
+    <p><b>Liczby nie zgadzają się z bankiem.</b> Sprawdź „Saldo początkowe” konta i czy nie brakuje jakiejś operacji. Jeśli saldo nadal się różni, otwórz konto i wybierz „Uzgodnij saldo”. Wpisz całą dostępną kwotę, sprawdź różnicę i wybierz „Wyrównaj saldo”. Jeśli później znajdziesz przyczynę, popraw tę operację, aby nie liczyć różnicy dwa razy.</p>
     <p><b>Dostałem zwrot pieniędzy za zakup.</b> Najprościej znaleźć ten zakup i zmniejszyć kwotę (albo go usunąć). Albo zapisać przychód „Inne przychody”.</p>
     <p><b>W jednym zakupie zapłaciłem za jedzenie i leki.</b> Zapisz dwie operacje: jedną w „Zakupy spożywcze”, drugą w „Zdrowie”.</p>
     <p><b>Brakuje potrzebnej kategorii.</b> Więcej → Kategorie → „+ Dodaj”.</p>`],
@@ -1065,3 +1065,47 @@ Object.assign(I18N.pl, { payOther: 'Płatność w innej walucie', payOtherOff: '
   };
   for (const l in more) { const sec = HELP[l].find(x => x[0] === '✏️'); if (sec) sec[2] += more[l]; }
 }
+
+Object.assign(I18N.ru, {
+  "reconcile": "Сверить остаток",
+  "recorded": "По программе",
+  "actual": "Фактически",
+  "adjust": "Выровнять остаток",
+  "matches": "Остатки совпадают",
+  "adjust_expense": "Неучтённые расходы",
+  "adjust_income": "Неучтённые поступления",
+  "reconcileHint": "Введите фактический остаток, включая ноль. После подтверждения разница попадёт в отчёты как расход или доход за сегодня. Начальный остаток сохранится."
+});
+
+Object.assign(I18N.uk, {
+  "reconcile": "Звірити залишок",
+  "recorded": "За даними програми",
+  "actual": "Фактично",
+  "adjust": "Вирівняти залишок",
+  "matches": "Залишки збігаються",
+  "adjust_expense": "Невраховані витрати",
+  "adjust_income": "Невраховані надходження",
+  "reconcileHint": "Введіть фактичний залишок, навіть якщо це нуль. Після підтвердження різниця потрапить у звіти як витрата або дохід за сьогодні. Початковий залишок збережеться."
+});
+
+Object.assign(I18N.en, {
+  "reconcile": "Reconcile balance",
+  "recorded": "Recorded balance",
+  "actual": "Actual balance",
+  "adjust": "Adjust balance",
+  "matches": "Balances match",
+  "adjust_expense": "Unrecorded expenses",
+  "adjust_income": "Unrecorded income",
+  "reconcileHint": "Enter the actual balance, even if it is zero. Once confirmed, the difference appears in reports as an expense or income today. Your starting balance stays unchanged."
+});
+
+Object.assign(I18N.pl, {
+  "reconcile": "Uzgodnij saldo",
+  "recorded": "Saldo w aplikacji",
+  "actual": "Rzeczywiste saldo",
+  "adjust": "Wyrównaj saldo",
+  "matches": "Salda są zgodne",
+  "adjust_expense": "Nieuwzględnione wydatki",
+  "adjust_income": "Nieuwzględnione wpływy",
+  "reconcileHint": "Wpisz rzeczywiste saldo, nawet jeśli wynosi zero. Po potwierdzeniu różnica pojawi się w raportach jako dzisiejszy wydatek lub przychód. Saldo początkowe pozostanie bez zmian."
+});
